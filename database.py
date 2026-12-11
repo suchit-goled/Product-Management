@@ -152,8 +152,29 @@ def init_db():
     queue_service.init_queue_tables()
 
     # Seed initial accounts safely
-    seed_default_users()
+    if Config.DEMO_MODE:
+        seed_default_users()
+        seed_demo_products()
     logger.info("Database initialized (WAL mode), Cache & Message Queue verified.")
+
+
+def seed_demo_products():
+    """Populate synthetic product fixtures only on an empty, explicitly enabled demo DB."""
+    from pathlib import Path
+    conn = get_db_connection()
+    try:
+        if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]:
+            return
+        items = json.loads((Path(Config.BASE_DIR) / "fixtures" / "demo_products.json").read_text())
+        for item in items:
+            columns = list(item)
+            conn.execute(
+                f"INSERT INTO products ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
+                [item[key] for key in columns]
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def seed_default_users():

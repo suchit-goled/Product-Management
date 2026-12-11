@@ -20,6 +20,11 @@ parent_dir = os.path.dirname(current_dir)
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
+# Exercise a disposable copy of the bundled synthetic catalog, never a user database.
+import tempfile
+_test_dir = tempfile.TemporaryDirectory(prefix="catalog-tests-")
+os.environ["DEMO_MODE"] = "true"
+os.environ["DATABASE"] = os.path.join(_test_dir.name, "catalog.db")
 from app import app
 from config import Config
 import database

@@ -36,3 +36,8 @@ backups/*.db
 .catalog_secret
 *.db-wal
 *.db-shm
+
+# Runtime databases are not distribution fixtures
+*.db
+
+!.env.example

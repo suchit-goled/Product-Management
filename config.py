@@ -133,6 +133,7 @@ def _build_allowed_origins() -> list:
 
 
 class Config:
+    DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
     IS_SERVERLESS = IS_SERVERLESS
 
     # Security & Stateless Session Config

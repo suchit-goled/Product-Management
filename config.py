@@ -182,34 +182,15 @@ class Config:
     DATABASE = _resolve_database_path()
     BUNDLED_UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
     UPLOAD_FOLDER = _resolve_writable_dir("UPLOAD_FOLDER", os.path.join("static", "uploads"), "catalog_uploads")
-    BACKUP_FOLDER = _resolve_writable_dir("BACKUP_FOLDER", "backups", "catalog_backups")
     LOG_DIR = _resolve_writable_dir("LOG_DIR", "logs", "catalog_logs")
-    MAX_BACKUP_RETENTION = int(os.getenv("MAX_BACKUP_RETENTION", "15"))
     BASE_DIR = BASE_DIR
 
-    # Cache & Rate Limiting
+    # Cache & Upload Defaults
     CATALOG_CACHE_TTL_SECONDS = int(os.getenv("CATALOG_CACHE_TTL", "60"))
     CDN_STATIC_MAX_AGE = int(os.getenv("CDN_STATIC_MAX_AGE", "86400"))
-
-    # Google Analytics 4 (GA4)
-    GOOGLE_ANALYTICS_ID = os.getenv("GOOGLE_ANALYTICS_ID", "").strip()
-
-    # Optional Public Support Contact (disabled unless explicitly configured)
-    WHATSAPP_NUMBER = os.getenv("WHATSAPP_NUMBER", "").strip()
-    WHATSAPP_MESSAGE = os.getenv(
-        "WHATSAPP_MESSAGE",
-        "Hello Product Catalog Support! I have a question regarding product listings."
-    ).strip()
-
-    # Domain Email & SMTP
-    DOMAIN_EMAIL = os.getenv("DOMAIN_EMAIL", "support@product-catalog.com").strip()
-    MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.product-catalog.com").strip()
-    MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
-    MAIL_USE_TLS = os.getenv("MAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
-    MAIL_USERNAME = os.getenv("MAIL_USERNAME", "support@product-catalog.com").strip()
-    MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "").strip()
-    MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "Product Catalog <support@product-catalog.com>").strip()
+    SUPPORTED_IMAGE_FORMATS = ("PNG", "JPG", "JPEG", "WEBP")
+    DEFAULT_USER_GENERATION_LIMIT = int(os.getenv("DEFAULT_USER_GENERATION_LIMIT", "100"))
 
     # Application Branding
     APP_NAME = "Product Catalog"
-    APP_VERSION = "2.4.0"
+    APP_VERSION = "3.0.0"

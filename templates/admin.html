@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel — {{ settings.app_name if settings else 'Catalog Studio' }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Administrator Console</h1>
+        <p class="page-subtitle">Monitor generation usage, manage user access, review logs, and configure defaults.</p>
+    </div>
+</div>
+
+<div class="admin-layout">
+    <aside class="surface admin-sidebar" aria-label="Admin Navigation">
+        <button type="button" class="admin-tab-btn active" data-admin-tab="overview">Overview</button>
+        <button type="button" class="admin-tab-btn" data-admin-tab="users">User Management</button>
+        <button type="button" class="admin-tab-btn" data-admin-tab="products">Product Catalogs</button>
+        <button type="button" class="admin-tab-btn" data-admin-tab="logs">AI Generation Logs</button>
+        <button type="button" class="admin-tab-btn" data-admin-tab="settings">System Settings</button>
+    </aside>
+
+    <div>
+        <!-- 1. Overview -->
+        <section id="adminTab-overview" class="admin-pane">
+            <div class="kpi-grid">
+                <div class="surface kpi-card"><div class="kpi-label">Total Users</div><div class="kpi-value" id="kpiTotalUsers">—</div></div>
+                <div class="surface kpi-card"><div class="kpi-label">Total Products</div><div class="kpi-value" id="kpiTotalProducts">—</div></div>
+                <div class="surface kpi-card"><div class="kpi-label">Successful Generations</div><div class="kpi-value" id="kpiSuccessGens">—</div></div>
+                <div class="surface kpi-card"><div class="kpi-label">Failed Generations</div><div class="kpi-value" id="kpiFailedGens">—</div></div>
+                <div class="surface kpi-card"><div class="kpi-label">Generations Today</div><div class="kpi-value" id="kpiTodayGens">—</div></div>
+                <div class="surface kpi-card"><div class="kpi-label">Total Tokens Used</div><div class="kpi-value" id="kpiTotalTokens">—</div></div>
+            </div>
+
+            <div class="surface surface-pad">
+                <div class="toolbar-head" style="margin-bottom:16px;">
+                    <div>
+                        <h2 style="font-size:15px;font-weight:600;">Generation Activity</h2>
+                        <p class="field-hint">Daily successful and failed AI product generations</p>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary btn-sm" data-chart-days="7">Last 7 days</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-chart-days="30">Last 30 days</button>
+                        <input type="date" id="chartStartDate" class="input" style="width:auto;padding:4px 8px;">
+                        <input type="date" id="chartEndDate" class="input" style="width:auto;padding:4px 8px;">
+                        <button type="button" id="applyChartRangeBtn" class="btn btn-secondary btn-sm">Apply</button>
+                    </div>
+                </div>
+                <div id="activityChartBars" class="chart-bars"></div>
+                <div id="activityChartLabels" class="chart-labels"></div>
+            </div>
+        </section>
+
+        <!-- 2. User Management -->
+        <section id="adminTab-users" class="admin-pane" style="display:none;">
+            <div class="surface filter-bar">
+                <div class="search-box">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="adminUserSearch" class="input" placeholder="Search users by username or email...">
+                </div>
+            </div>
+            <div class="surface table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th>Generations</th>
+                            <th>Usage Limit</th>
+                            <th>Products</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminUsersBody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 3. Product Catalogs -->
+        <section id="adminTab-products" class="admin-pane" style="display:none;">
+            <div class="surface filter-bar">
+                <div class="filter-controls">
+                    <input type="text" id="adminProdSearch" class="input" style="max-width:240px;" placeholder="Search products...">
+                    <select id="adminProdCategory" class="select" style="width:auto;">
+                        <option value="all">All categories</option>
+                    </select>
+                    <select id="adminProdStatus" class="select" style="width:auto;">
+                        <option value="all">All statuses</option>
+                        <option value="completed">Completed</option>
+                        <option value="draft">Draft</option>
+                        <option value="failed">Failed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="surface table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Owner</th>
+                            <th>Category</th>
+                            <th>Status</th>
+                            <th>Updated</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminProductsBody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. AI Generation Logs -->
+        <section id="adminTab-logs" class="admin-pane" style="display:none;">
+            <div class="surface filter-bar">
+                <div class="filter-controls">
+                    <select id="adminLogsStatus" class="select" style="width:auto;">
+                        <option value="all">All statuses</option>
+                        <option value="success">Success</option>
+                        <option value="failed">Failed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="surface table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>User</th>
+                            <th>Status</th>
+                            <th>Model</th>
+                            <th>Duration</th>
+                            <th>Tokens</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminLogsBody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 5. System Settings -->
+        <section id="adminTab-settings" class="admin-pane" style="display:none;">
+            <div class="surface surface-pad" style="max-width:680px;">
+                <h2 style="font-size:15px;font-weight:600;margin-bottom:4px;">System Settings</h2>
+                <p class="field-hint" style="margin-bottom:20px;">Configure AI generation defaults, upload limits, and application branding. Provider API keys remain strictly server-side.</p>
+                <form id="adminSettingsForm">
+                    <div class="grid-2">
+                        <div class="field-group">
+                            <label class="field-label" for="setAppName">Application Name</label>
+                            <input type="text" id="setAppName" class="input">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="setDefaultModel">Default AI Model</label>
+                            <select id="setDefaultModel" class="select"></select>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="field-group">
+                            <label class="field-label" for="setSupportedFormats">Supported Image Formats</label>
+                            <input type="text" id="setSupportedFormats" class="input">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="setMaxUploadMb">Max Upload Size (MB)</label>
+                            <input type="number" id="setMaxUploadMb" class="input" min="1" max="16">
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="field-group">
+                            <label class="field-label" for="setDefaultLimit">Default User Generation Limit</label>
+                            <input type="number" id="setDefaultLimit" class="input" min="1" max="100000">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="setDefaultTone">Default Generation Tone</label>
+                            <input type="text" id="setDefaultTone" class="input">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save settings</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endblock %}

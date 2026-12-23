@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+{% block title %}Generate Product — {{ settings.app_name if settings else 'Catalog Studio' }}{% endblock %}
+
+{% block content %}
+<div class="workspace-layout" data-edit-product-id="{{ edit_product_id }}">
+    <!-- LEFT SECTION (40%): PRODUCT IMAGE -->
+    <div class="workspace-left">
+        <div class="surface upload-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                <h2 style="font-size:14px;font-weight:600;">Product Image</h2>
+                <span class="field-hint" id="imageMetaLabel">Max {{ settings.max_upload_mb if settings else '16' }} MB</span>
+            </div>
+
+            <input type="file" id="productImageInput" accept="image/png,image/jpeg,image/jpg,image/webp" hidden>
+
+            <!-- State 1 & 2: Empty / Dragging -->
+            <div id="uploadZone" class="upload-zone" tabindex="0" role="button" aria-label="Upload product image">
+                <div class="upload-zone-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <div class="upload-zone-title" id="uploadZoneTitle">Drop product image here, or browse</div>
+                <div class="upload-zone-sub">Upload a clear product photo to extract structured catalog details</div>
+                <div class="upload-zone-meta">Supports {{ settings.supported_formats if settings else 'PNG, JPG, JPEG, WEBP' }} up to {{ settings.max_upload_mb if settings else '16' }} MB</div>
+            </div>
+
+            <!-- State 3: Uploading -->
+            <div id="uploadProgressWrap" class="upload-progress-wrap">
+                <div class="upload-progress-track">
+                    <div id="uploadProgressFill" class="upload-progress-fill"></div>
+                </div>
+                <div id="uploadProgressLabel" class="upload-progress-label">Uploading image...</div>
+            </div>
+
+            <!-- State 4: Uploaded Preview + AI Step 1 Scanning -->
+            <div id="previewContainer" style="display:none;">
+                <div class="preview-stage">
+                    <img id="previewImage" src="" alt="Product preview">
+                    <div id="scanOverlay" class="scan-overlay">
+                        <div class="scan-line"></div>
+                        <span id="scanStatusPill" class="scan-status-pill">Analysing product image</span>
+                    </div>
+                </div>
+                <div class="preview-actions-bar">
+                    <span class="upload-confirmed-badge" id="uploadConfirmedBadge">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span id="uploadFileName">Image ready</span>
+                    </span>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" id="zoomImageBtn" class="btn btn-secondary btn-sm">Zoom</button>
+                        <button type="button" id="replaceImageBtn" class="btn btn-secondary btn-sm">Replace</button>
+                        <button type="button" id="removeImageBtn" class="btn btn-ghost btn-sm">Remove</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT SECTION (60%): PRODUCT INFORMATION -->
+    <div class="workspace-right">
+        <div class="surface workspace-toolbar">
+            <div class="toolbar-head">
+                <div>
+                    <h1 style="font-size:18px;font-weight:600;letter-spacing:-0.015em;">Product Information</h1>
+                    <p class="field-hint">AI-structured listing fields ready for review, editing, and export.</p>
+                </div>
+                <div class="toolbar-actions">
+                    <button type="button" id="undoEditBtn" class="btn btn-secondary btn-sm" disabled title="Undo recent edit">Undo</button>
+                    <button type="button" id="copyAllBtn" class="btn btn-secondary btn-sm" disabled>Copy all</button>
+                    <button type="button" id="saveDraftBtn" class="btn btn-secondary btn-sm" disabled>Save draft</button>
+                    <button type="button" id="saveCatalogBtn" class="btn btn-primary btn-sm" disabled>Save to catalog</button>
+                    <button type="button" id="openExportDialogBtn" class="btn btn-secondary btn-sm" disabled>Export</button>
+                </div>
+            </div>
+
+            <div class="field-group" style="margin-bottom:0;">
+                <label class="field-label" for="additionalInstructions">Additional instructions (optional)</label>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <input type="text" id="additionalInstructions" class="input" style="flex:1;min-width:220px;" placeholder="Add brand name, target audience, tone, or confirmed specifications...">
+                    <button type="button" id="generateBtn" class="btn btn-primary" disabled>Generate Product Details</button>
+                    <button type="button" id="cancelGenBtn" class="btn btn-secondary" style="display:none;">Cancel</button>
+                </div>
+            </div>
+
+            <div id="generationErrorBox" class="inline-alert error" style="display:none;margin-bottom:0;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                    <span id="generationErrorText"></span>
+                    <button type="button" id="retryGenBtn" class="btn btn-secondary btn-sm">Retry</button>
+                </div>
+            </div>
+
+            <div id="generatedConfirmBanner" class="generated-banner">
+                <span>Product details generated. Review and edit any field before saving.</span>
+                <button type="button" id="regenerateAllBtn" class="btn btn-secondary btn-sm">Regenerate all</button>
+            </div>
+        </div>
+
+        <!-- Empty State before generation -->
+        <div id="emptyWorkspaceState" class="surface empty-workspace-state">
+            <h3>Ready to catalog a product</h3>
+            <p>Upload a product image on the left, add optional context if needed, and click Generate Product Details to populate editable specifications and SEO copy.</p>
+        </div>
+
+        <!-- Step 2 & 3: Skeleton Loaders -->
+        <div id="generationSkeleton" class="surface generation-skeleton">
+            <div class="skeleton-status-row">
+                <span class="spinner-sm"></span>
+                <span id="skeletonStatusText">Identifying product attributes</span>
+            </div>
+            <div class="skeleton-line lg"></div>
+            <div class="skeleton-line sm"></div>
+            <div class="skeleton-box"></div>
+            <div class="grid-2">
+                <div class="skeleton-line md"></div>
+                <div class="skeleton-line md"></div>
+            </div>
+            <div class="skeleton-box"></div>
+        </div>
+
+        <!-- Step 4: Editable Structured Product Sections -->
+        <div id="editorSections" class="editor-sections" style="display:none;">
+            <!-- 1. Basic Information -->
+            <section class="surface editor-section reveal-section" data-section="basic">
+                <div class="section-head">
+                    <h3>1. Basic Information</h3>
+                    <button type="button" class="btn btn-ghost btn-sm" data-regen-section="basic">Regenerate</button>
+                </div>
+                <div class="grid-2">
+                    <div class="field-group">
+                        <div class="field-label-row">
+                            <label class="field-label" for="fProductName">Product Name</label>
+                            <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fProductName">Copy</button>
+                        </div>
+                        <input type="text" id="fProductName" class="input track-edit">
+                    </div>
+                    <div class="field-group">
+                        <div class="field-label-row">
+                            <label class="field-label" for="fProductTitle">Product Title</label>
+                            <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fProductTitle">Copy</button>
+                        </div>
+                        <input type="text" id="fProductTitle" class="input track-edit">
+                    </div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group">
+                        <label class="field-label" for="fCategory">Category</label>
+                        <input type="text" id="fCategory" class="input track-edit">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="fSubcategory">Subcategory</label>
+                        <input type="text" id="fSubcategory" class="input track-edit">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="fProductType">Product Type</label>
+                        <input type="text" id="fProductType" class="input track-edit">
+                    </div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group" style="margin-bottom:0;">
+                        <label class="field-label" for="fBrand">Brand (if identifiable)</label>
+                        <input type="text" id="fBrand" class="input track-edit" placeholder="Unspecified">
+                    </div>
+                    <div class="field-group" style="margin-bottom:0;">
+                        <label class="field-label" for="fModel">Model / SKU</label>
+                        <input type="text" id="fModel" class="input track-edit">
+                    </div>
+                    <div class="field-group" style="margin-bottom:0;">
+                        <label class="field-label" for="fPrice">Price (only if visible/known)</label>
+                        <input type="text" id="fPrice" class="input track-edit" placeholder="Not Available">
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. Short Description -->
+            <section class="surface editor-section reveal-section" data-section="short_desc">
+                <div class="section-head">
+                    <h3>2. Short Description</h3>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fShortDesc">Copy</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-regen-section="description">Regenerate</button>
+                    </div>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <textarea id="fShortDesc" class="textarea track-edit" style="min-height:72px;"></textarea>
+                </div>
+            </section>
+
+            <!-- 3. Detailed Description -->
+            <section class="surface editor-section reveal-section" data-section="detail_desc">
+                <div class="section-head">
+                    <h3>3. Detailed Description</h3>
+                    <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fDescription">Copy</button>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <textarea id="fDescription" class="textarea track-edit" style="min-height:140px;"></textarea>
+                </div>
+            </section>
+
+            <!-- 4. Key Features, Highlights, Benefits & Use Cases -->
+            <section class="surface editor-section reveal-section" data-section="features">
+                <div class="section-head">
+                    <h3>4. Key Features &amp; Highlights</h3>
+                    <button type="button" class="btn btn-secondary btn-sm" id="addFeatureBtn">Add feature</button>
+                </div>
+                <div class="field-group">
+                    <label class="field-label">Key Features</label>
+                    <div id="featuresList" class="repeatable-list"></div>
+                </div>
+                <div class="grid-2">
+                    <div class="field-group" style="margin-bottom:0;">
+                        <div class="field-label-row">
+                            <label class="field-label">Product Highlights</label>
+                            <button type="button" class="btn btn-ghost btn-sm" id="addHighlightBtn">+ Add</button>
+                        </div>
+                        <div id="highlightsList" class="repeatable-list"></div>
+                    </div>
+                    <div class="field-group" style="margin-bottom:0;">
+                        <div class="field-label-row">
+                            <label class="field-label">Benefits &amp; Use Cases</label>
+                            <button type="button" class="btn btn-ghost btn-sm" id="addUseCaseBtn">+ Add</button>
+                        </div>
+                        <div id="useCasesList" class="repeatable-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. Product Attributes -->
+            <section class="surface editor-section reveal-section" data-section="attributes">
+                <div class="section-head">
+                    <h3>5. Product Attributes</h3>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn btn-secondary btn-sm" id="addSpecBtn">Add attribute</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-regen-section="attributes">Regenerate</button>
+                    </div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group"><label class="field-label" for="fColor">Color</label><input type="text" id="fColor" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fMaterial">Material</label><input type="text" id="fMaterial" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fPattern">Pattern</label><input type="text" id="fPattern" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fStyle">Style</label><input type="text" id="fStyle" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fShape">Shape</label><input type="text" id="fShape" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fFinish">Finish</label><input type="text" id="fFinish" class="input track-edit"></div>
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="fDimensions">Dimensions (only if visible/confirmed)</label>
+                    <input type="text" id="fDimensions" class="input track-edit" placeholder="Not Available">
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <label class="field-label">Category-Specific Attributes</label>
+                    <div id="specsList" class="repeatable-list"></div>
+                </div>
+            </section>
+
+            <!-- 6. SEO Information -->
+            <section class="surface editor-section reveal-section" data-section="seo">
+                <div class="section-head">
+                    <h3>6. SEO Information</h3>
+                    <button type="button" class="btn btn-ghost btn-sm" data-regen-section="seo">Regenerate</button>
+                </div>
+                <div class="grid-2">
+                    <div class="field-group">
+                        <div class="field-label-row">
+                            <label class="field-label" for="fSeoTitle">SEO Title</label>
+                            <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fSeoTitle">Copy</button>
+                        </div>
+                        <input type="text" id="fSeoTitle" class="input track-edit">
+                    </div>
+                    <div class="field-group">
+                        <div class="field-label-row">
+                            <label class="field-label" for="fUrlSlug">Suggested URL Slug</label>
+                            <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fUrlSlug">Copy</button>
+                        </div>
+                        <input type="text" id="fUrlSlug" class="input track-edit">
+                    </div>
+                </div>
+                <div class="field-group">
+                    <div class="field-label-row">
+                        <label class="field-label" for="fSeoDesc">Meta Description</label>
+                        <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fSeoDesc">Copy</button>
+                    </div>
+                    <textarea id="fSeoDesc" class="textarea track-edit" style="min-height:68px;"></textarea>
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="fImageAlt">Image Alt Text</label>
+                    <input type="text" id="fImageAlt" class="input track-edit">
+                </div>
+                <div class="field-group">
+                    <label class="field-label">Product Tags (press Enter to add)</label>
+                    <div class="tags-input-wrap" id="tagsWrap">
+                        <input type="text" id="tagInput" class="tag-inline-input" placeholder="Add tag...">
+                    </div>
+                </div>
+                <div class="field-group" style="margin-bottom:0;">
+                    <label class="field-label">Search Keywords (comma-separated)</label>
+                    <input type="text" id="fSearchKeywords" class="input track-edit">
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- Image Zoom Modal -->
+<div class="modal-backdrop" id="zoomModal" role="dialog" aria-modal="true" aria-label="Image preview">
+    <div class="modal-panel" style="max-width:760px;">
+        <div class="modal-header">
+            <h3>Product Image Preview</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="zoomModal">Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="zoom-image-frame">
+                <img id="zoomModalImg" src="" alt="Zoomed product preview">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Export Dialog -->
+<div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-label="Export product">
+    <div class="modal-panel">
+        <div class="modal-header">
+            <h3>Export Product Catalog</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="exportModal">Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="field-group">
+                <label class="field-label" for="exportFormatSelect">Export format</label>
+                <select id="exportFormatSelect" class="select">
+                    <option value="pdf">PDF Product Sheet (.pdf)</option>
+                    <option value="csv">CSV Spreadsheet (.csv)</option>
+                    <option value="xlsx">Excel Workbook (.xlsx)</option>
+                    <option value="json">Structured JSON (.json)</option>
+                    <option value="clipboard">Copy to Clipboard</option>
+                </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+                <label class="field-label">Fields to include</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="export-field-chk" value="basic" checked> Basic Information</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="export-field-chk" value="description" checked> Descriptions &amp; Features</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="export-field-chk" value="attributes" checked> Product Attributes</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="export-field-chk" value="seo" checked> SEO Information</label>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="exportModal">Cancel</button>
+            <button type="button" id="confirmExportBtn" class="btn btn-primary">Download Export</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/workspace.js') }}" defer></script>
+{% endblock %}

@@ -1,221 +1,276 @@
 /**
- * Product Catalog - Role-Gated Administrator Console Module (Served ONLY to verified Admin sessions)
- * Privacy-safe operational telemetry, user governance, audit activity, and server-side snapshots.
- * Strictly zero API keys, zero raw credentials, zero PII, and zero DB downloads shipped to frontend.
+ * Administrator Console: Overview + Chart, User Management, Product Catalogs,
+ * AI Generation Logs, and System Settings.
  */
-
 document.addEventListener("DOMContentLoaded", () => {
-    bindAdminControls();
-});
+    const tabBtns = document.querySelectorAll("[data-admin-tab]");
+    if (!tabBtns.length) return;
 
-function bindAdminControls() {
-    const createBackupBtn = document.getElementById("createBackupBtn");
-    if (createBackupBtn) createBackupBtn.addEventListener("click", triggerCreateBackup);
+    let chartDays = 7;
 
-    const refreshBtn = document.getElementById("refreshAdminPanelBtn");
-    if (refreshBtn) {
-        refreshBtn.addEventListener("click", () => {
-            window.refreshAdminPanel();
-            if (typeof window.showToast === "function") {
-                window.showToast("Diagnostics & audit logs refreshed", "info");
-            }
+    tabBtns.forEach(btn => {
+        btn.addEventListener("click", () => {
+            const target = btn.getAttribute("data-admin-tab");
+            tabBtns.forEach(b => b.classList.toggle("active", b === btn));
+            document.querySelectorAll(".admin-pane").forEach(p => {
+                p.style.display = p.id === `adminTab-${target}` ? "block" : "none";
+            });
+            if (target === "overview") loadOverview();
+            else if (target === "users") loadUsers();
+            else if (target === "products") loadAdminProducts();
+            else if (target === "logs") loadLogs();
+            else if (target === "settings") loadSettings();
         });
+    });
+
+    async function loadOverview(customRange = null) {
+        const qs = new URLSearchParams();
+        if (customRange?.start && customRange?.end) {
+            qs.set("start", customRange.start);
+            qs.set("end", customRange.end);
+        } else {
+            qs.set("days", String(chartDays));
+        }
+        const res = await window.App.apiFetch(`/api/admin/overview?${qs.toString()}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) return;
+        const s = data.stats || {};
+        document.getElementById("kpiTotalUsers").textContent = s.total_users ?? 0;
+        document.getElementById("kpiTotalProducts").textContent = s.total_products ?? 0;
+        document.getElementById("kpiSuccessGens").textContent = s.successful_generations ?? 0;
+        document.getElementById("kpiFailedGens").textContent = s.failed_generations ?? 0;
+        document.getElementById("kpiTodayGens").textContent = s.generations_today ?? 0;
+        document.getElementById("kpiTotalTokens").textContent = (s.total_tokens ?? 0).toLocaleString();
+        renderChart(data.chart || []);
     }
 
-    document.addEventListener("change", (e) => {
-        const sel = e.target.closest("[data-admin-user-role]");
-        if (sel) {
-            const uid = parseInt(sel.getAttribute("data-admin-user-role"), 10);
-            updateAdminUserAccess(uid, { role: sel.value });
-        }
-    });
-
-    document.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-admin-toggle-user]");
-        if (btn) {
-            const uid = parseInt(btn.getAttribute("data-admin-toggle-user"), 10);
-            const nextState = btn.getAttribute("data-next-active") === "true";
-            updateAdminUserAccess(uid, { is_active: nextState });
-        }
-    });
-}
-
-window.refreshAdminPanel = function () {
-    loadAdminDiagnostics();
-    loadBackupsList();
-    loadAdminOutboxAndInquiries();
-    loadAdminUsersAndActivity();
-};
-
-async function loadAdminDiagnostics() {
-    const display = document.getElementById("aiEngineStatusDisplay");
-    try {
-        const res = await window.secureFetch("/gw/admin/diagnostics");
-        if (!res.ok) return;
-        const h = await res.json();
-        if (display) {
-            const geminiOk = Boolean(h.gemini?.configured);
-            const groqOk = Boolean(h.groq?.configured);
-            const cvOk = Boolean(h.ocr?.opencv_enabled);
-            const visionOk = Boolean(h.ocr?.google_vision_configured);
-            const badges = [
-                geminiOk
-                    ? `<span style="color:#059669;font-weight:600;">✓ Gemini AI: Server-Configured (${window.escapeHtml(h.gemini?.model || "")})</span>`
-                    : `<span style="color:#d97706;font-weight:600;">⚠️ Gemini AI: Set GEMINI_API_KEY in server .env</span>`,
-                groqOk
-                    ? `<span style="color:#059669;font-weight:600;">✓ Groq AI: Server-Configured</span>`
-                    : `<span style="color:#64748b;font-weight:500;">• Groq AI: Optional Fallback Unconfigured</span>`,
-                cvOk
-                    ? `<span style="color:#059669;font-weight:600;">✓ OpenCV Quality &amp; OCR Preprocessing: Active</span>`
-                    : `<span style="color:#64748b;">• OpenCV: Fallback Mode</span>`,
-                visionOk
-                    ? `<span style="color:#059669;font-weight:600;">✓ Google Cloud Vision OCR: Server-Configured</span>`
-                    : `<span style="color:#64748b;">• Google Cloud Vision OCR: Multimodal Vision OCR Active</span>`
-            ];
-            display.innerHTML = `<div style="display:flex;flex-direction:column;gap:0.25rem;">${badges.join("")}</div>`;
-        }
-        const queueBox = document.getElementById("adminQueueMetricsBox");
-        if (queueBox && h.queue) {
-            queueBox.innerHTML = `
-                <span class="spec-chip"><b>DB:</b> ${window.escapeHtml(h.database?.mode)} (${window.escapeHtml(h.database?.size_formatted || "")})</span>
-                <span class="spec-chip"><b>Cache:</b> Active (${Number(h.cache?.catalog_ttl_seconds) || 0}s TTL)</span>
-                <span class="spec-chip"><b>Queue Pending:</b> ${Number(h.queue.pending) || 0}</span>
-                <span class="spec-chip"><b>Emails Dispatched:</b> ${Number(h.queue.outbox_total) || 0}</span>
-                <span class="spec-chip"><b>Snapshots:</b> ${Number(h.backups?.count) || 0}</span>
+    function renderChart(series) {
+        const barsEl = document.getElementById("activityChartBars");
+        const labelsEl = document.getElementById("activityChartLabels");
+        if (!barsEl || !labelsEl) return;
+        const maxVal = Math.max(1, ...series.map(d => d.success + d.failed));
+        barsEl.innerHTML = series.map(d => {
+            const sh = Math.round((d.success / maxVal) * 140);
+            const fh = Math.round((d.failed / maxVal) * 140);
+            return `
+                <div class="chart-col" title="${window.App.escapeHtml(d.date)}: ${d.success} ok, ${d.failed} failed">
+                    ${fh > 0 ? `<div class="chart-bar-fail" style="height:${fh}px;"></div>` : ""}
+                    <div class="chart-bar-success" style="height:${Math.max(sh, d.success ? 4 : 2)}px;opacity:${d.success ? 1 : 0.15};"></div>
+                </div>
             `;
-        }
-    } catch (err) {
-        console.debug("Diagnostics load error:", err);
+        }).join("");
+        const first = series[0]?.date || "";
+        const last = series[series.length - 1]?.date || "";
+        labelsEl.innerHTML = `<span>${window.App.escapeHtml(first)}</span><span>${window.App.escapeHtml(last)}</span>`;
     }
-}
 
-async function loadBackupsList() {
-    const container = document.getElementById("backupsListContainer");
-    if (!container) return;
-    try {
-        const res = await window.secureFetch("/gw/admin/backups");
-        if (!res.ok) return;
-        const backups = await res.json();
-        if (!backups.length) {
-            container.innerHTML = `<div style="padding:0.75rem;text-align:center;color:#64748b;font-size:0.85rem;">No snapshots created yet.</div>`;
-            return;
-        }
-        const rows = backups.map(b => `
-            <tr style="border-bottom:1px solid #e2e8f0;">
-                <td style="padding:0.5rem 0.65rem;">
-                    <b>Snapshot (${window.escapeHtml(b.created_at)})</b><br>
-                    <span style="color:#64748b;">${window.escapeHtml(b.size_formatted)} &bull; ${Number(b.product_count) || 0} SKUs</span>
+    document.querySelectorAll("[data-chart-days]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            chartDays = parseInt(btn.getAttribute("data-chart-days"), 10) || 7;
+            document.querySelectorAll("[data-chart-days]").forEach(b => {
+                b.className = b === btn ? "btn btn-secondary btn-sm" : "btn btn-ghost btn-sm";
+            });
+            loadOverview();
+        });
+    });
+
+    document.getElementById("applyChartRangeBtn")?.addEventListener("click", () => {
+        const start = document.getElementById("chartStartDate")?.value;
+        const end = document.getElementById("chartEndDate")?.value;
+        if (start && end) loadOverview({ start, end });
+    });
+
+    async function loadUsers() {
+        const q = document.getElementById("adminUserSearch")?.value.trim() || "";
+        const res = await window.App.apiFetch(`/api/admin/users?search=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        const tbody = document.getElementById("adminUsersBody");
+        if (!res.ok || !tbody) return;
+        tbody.innerHTML = (data.users || []).map(u => `
+            <tr>
+                <td>
+                    <div style="font-weight:500;">${window.App.escapeHtml(u.username)}</div>
+                    <div style="font-size:12px;color:var(--text-secondary);">${window.App.escapeHtml(u.email)}</div>
                 </td>
-                <td style="padding:0.5rem 0.65rem;text-align:right;white-space:nowrap;">
-                    <span class="badge badge-verified">Server Stored</span>
+                <td>
+                    <select class="select admin-user-role" data-uid="${u.id}" style="width:auto;padding:4px 8px;">
+                        <option value="user" ${u.role === "user" ? "selected" : ""}>user</option>
+                        <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+                    </select>
+                </td>
+                <td>${u.generations_used}</td>
+                <td><input type="number" class="input admin-user-limit" data-uid="${u.id}" value="${u.generation_limit}" style="width:90px;padding:4px 8px;"></td>
+                <td>${u.product_count}</td>
+                <td><span class="status-badge ${u.is_active ? "completed" : "failed"}">${u.is_active ? "Active" : "Inactive"}</span></td>
+                <td>
+                    <button type="button" class="btn btn-secondary btn-sm admin-toggle-user" data-uid="${u.id}" data-next="${!u.is_active}">${u.is_active ? "Deactivate" : "Activate"}</button>
                 </td>
             </tr>
         `).join("");
-        container.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:0.82rem;"><tbody>${rows}</tbody></table>`;
-    } catch (err) {
-        container.innerHTML = `<div style="padding:0.75rem;color:#dc2626;">Error loading backups</div>`;
     }
-}
 
-async function triggerCreateBackup() {
-    try {
-        const res = await window.secureFetch("/gw/admin/backups/create", { method: "POST" });
-        const data = await res.json();
-        if (res.ok && data.success) {
-            window.showToast("Server-side ACID snapshot created!", "success");
-            loadBackupsList();
-            loadAdminDiagnostics();
-        } else {
-            window.showToast(data.message || "Backup failed", "error");
+    document.getElementById("adminUserSearch")?.addEventListener("input", window.App.debounce(loadUsers, 250));
+
+    document.addEventListener("change", async (e) => {
+        const roleSel = e.target.closest(".admin-user-role");
+        if (roleSel) {
+            const uid = roleSel.getAttribute("data-uid");
+            const res = await window.App.apiFetch(`/api/admin/users/${uid}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ role: roleSel.value })
+            });
+            const data = await res.json();
+            window.App.showToast(data.message || "Updated", res.ok ? "success" : "error");
+            loadUsers();
+            return;
         }
-    } catch (err) {
-        window.showToast("Backup error", "error");
-    }
-}
+        const limInp = e.target.closest(".admin-user-limit");
+        if (limInp) {
+            const uid = limInp.getAttribute("data-uid");
+            const res = await window.App.apiFetch(`/api/admin/users/${uid}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ generation_limit: parseInt(limInp.value, 10) })
+            });
+            const data = await res.json();
+            window.App.showToast(data.message || "Updated", res.ok ? "success" : "error");
+        }
+    });
 
-async function loadAdminUsersAndActivity() {
-    const usersEl = document.getElementById("adminUsersList");
-    const actEl = document.getElementById("adminActivityList");
-    try {
-        const [uRes, aRes] = await Promise.all([
-            window.secureFetch("/gw/admin/users"),
-            window.secureFetch("/gw/admin/activity")
-        ]);
+    document.addEventListener("click", async (e) => {
+        const toggleBtn = e.target.closest(".admin-toggle-user");
+        if (toggleBtn) {
+            const uid = toggleBtn.getAttribute("data-uid");
+            const next = toggleBtn.getAttribute("data-next") === "true";
+            const res = await window.App.apiFetch(`/api/admin/users/${uid}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ is_active: next })
+            });
+            const data = await res.json();
+            window.App.showToast(data.message || "Updated", res.ok ? "success" : "error");
+            loadUsers();
+            return;
+        }
+        const delProd = e.target.closest(".admin-del-prod");
+        if (delProd) {
+            const pid = delProd.getAttribute("data-pid");
+            const res = await window.App.apiFetch(`/api/admin/products/${pid}`, { method: "DELETE" });
+            if (res.ok) {
+                window.App.showToast("Product removed", "success");
+                loadAdminProducts();
+            }
+        }
+    });
 
-        if (usersEl && uRes.ok) {
-            const users = await uRes.json();
-            usersEl.innerHTML = users.length
-                ? users.map(u => `
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.45rem 0;border-bottom:1px solid #e2e8f0;font-size:0.82rem;flex-wrap:wrap;">
+    async function loadAdminProducts() {
+        const params = new URLSearchParams();
+        const q = document.getElementById("adminProdSearch")?.value.trim();
+        const cat = document.getElementById("adminProdCategory")?.value;
+        const st = document.getElementById("adminProdStatus")?.value;
+        if (q) params.set("search", q);
+        if (cat && cat !== "all") params.set("category", cat);
+        if (st && st !== "all") params.set("status", st);
+
+        const res = await window.App.apiFetch(`/api/admin/products?${params.toString()}`);
+        const data = await res.json();
+        const catSel = document.getElementById("adminProdCategory");
+        if (catSel && catSel.options.length <= 1) {
+            (data.categories || []).forEach(c => {
+                const o = document.createElement("option");
+                o.value = c;
+                o.textContent = c;
+                catSel.appendChild(o);
+            });
+        }
+        const tbody = document.getElementById("adminProductsBody");
+        if (!tbody) return;
+        tbody.innerHTML = (data.items || []).map(p => `
+            <tr>
+                <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${p.image_path ? `<img src="${window.App.escapeHtml(p.image_path)}" class="thumb-sm" alt="">` : `<div class="thumb-sm"></div>`}
                         <div>
-                            <b>${window.escapeHtml(u.username)}</b> <span style="color:#64748b;">(${window.escapeHtml(u.email_masked)})</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:0.35rem;">
-                            <select class="filter-select" style="padding:0.2rem 0.4rem;font-size:0.78rem;" data-admin-user-role="${u.id}">
-                                <option value="viewer" ${u.role === "viewer" ? "selected" : ""}>viewer</option>
-                                <option value="editor" ${u.role === "editor" ? "selected" : ""}>editor</option>
-                                <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
-                            </select>
-                            <button type="button" class="btn btn-secondary btn-sm" data-admin-toggle-user="${u.id}" data-next-active="${!u.is_active}">
-                                ${u.is_active ? "Active" : "Suspended"}
-                            </button>
+                            <div style="font-weight:500;">${window.App.escapeHtml(p.product_name)}</div>
+                            <div style="font-size:12px;color:var(--text-secondary);">ID #${p.id}</div>
                         </div>
                     </div>
-                `).join("")
-                : `<span class="muted-subtitle">No accounts registered.</span>`;
-        }
-
-        if (actEl && aRes.ok) {
-            const logs = (await aRes.json()).slice(0, 12);
-            actEl.innerHTML = logs.length
-                ? logs.map(l => `<div style="padding:0.4rem 0;border-bottom:1px solid #e2e8f0;font-size:0.8rem;"><b>${window.escapeHtml(l.action)}</b> #${l.product_id} by ${window.escapeHtml(l.actor)} — ${window.escapeHtml(l.summary)} <span style="color:#64748b;">(${window.escapeHtml(l.created_at)})</span></div>`).join("")
-                : `<span class="muted-subtitle">No catalog edits recorded yet.</span>`;
-        }
-    } catch (err) {
-        console.debug("Admin users/activity load skip:", err);
+                </td>
+                <td>${window.App.escapeHtml(p.owner_username || "user")}</td>
+                <td>${window.App.escapeHtml(p.category || "General")}</td>
+                <td><span class="status-badge ${window.App.escapeHtml(p.status)}">${window.App.escapeHtml(p.status)}</span></td>
+                <td>${window.App.escapeHtml((p.updated_at || p.created_at || "").slice(0, 10))}</td>
+                <td>
+                    <div style="display:flex;gap:6px;">
+                        <a href="/?product_id=${p.id}" class="btn btn-secondary btn-sm">Open</a>
+                        <button type="button" class="btn btn-danger btn-sm admin-del-prod" data-pid="${p.id}">Delete</button>
+                    </div>
+                </td>
+            </tr>
+        `).join("");
     }
-}
 
-async function updateAdminUserAccess(userId, payload) {
-    try {
-        const res = await window.secureFetch(`/gw/admin/users/${userId}`, {
+    document.getElementById("adminProdSearch")?.addEventListener("input", window.App.debounce(loadAdminProducts, 250));
+    document.getElementById("adminProdCategory")?.addEventListener("change", loadAdminProducts);
+    document.getElementById("adminProdStatus")?.addEventListener("change", loadAdminProducts);
+
+    async function loadLogs() {
+        const st = document.getElementById("adminLogsStatus")?.value || "all";
+        const res = await window.App.apiFetch(`/api/admin/logs?status=${encodeURIComponent(st)}`);
+        const data = await res.json();
+        const tbody = document.getElementById("adminLogsBody");
+        if (!tbody) return;
+        const rows = data.items || [];
+        tbody.innerHTML = rows.length ? rows.map(l => `
+            <tr>
+                <td>${window.App.escapeHtml(l.created_at)}</td>
+                <td>${window.App.escapeHtml(l.username || `user:${l.user_id}`)}</td>
+                <td><span class="status-badge ${window.App.escapeHtml(l.status)}">${window.App.escapeHtml(l.status)}</span></td>
+                <td>${window.App.escapeHtml(l.ai_model || "—")}</td>
+                <td>${Number(l.duration_ms || 0)} ms</td>
+                <td>${Number(l.total_tokens || 0)}</td>
+                <td style="max-width:240px;color:var(--text-secondary);">${window.App.escapeHtml(l.error_message || "Completed")}</td>
+            </tr>
+        `).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);">No generation logs recorded yet.</td></tr>`;
+    }
+
+    document.getElementById("adminLogsStatus")?.addEventListener("change", loadLogs);
+
+    async function loadSettings() {
+        const res = await window.App.apiFetch("/api/admin/settings");
+        const data = await res.json();
+        if (!res.ok || !data.success) return;
+        const s = data.settings || {};
+        const modelSel = document.getElementById("setDefaultModel");
+        if (modelSel) {
+            modelSel.innerHTML = (data.allowed_models || []).map(m => `<option value="${window.App.escapeHtml(m)}">${window.App.escapeHtml(m)}</option>`).join("");
+            modelSel.value = s.default_model || "";
+        }
+        document.getElementById("setAppName").value = s.app_name || "Catalog Studio";
+        document.getElementById("setSupportedFormats").value = s.supported_formats || "PNG, JPG, JPEG, WEBP";
+        document.getElementById("setMaxUploadMb").value = s.max_upload_mb || "16";
+        document.getElementById("setDefaultLimit").value = s.default_user_limit || "100";
+        document.getElementById("setDefaultTone").value = s.default_tone || "Editorial & Factual";
+    }
+
+    document.getElementById("adminSettingsForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const res = await window.App.apiFetch("/api/admin/settings", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+                app_name: document.getElementById("setAppName").value.trim(),
+                default_model: document.getElementById("setDefaultModel").value,
+                supported_formats: document.getElementById("setSupportedFormats").value.trim(),
+                max_upload_mb: document.getElementById("setMaxUploadMb").value,
+                default_user_limit: document.getElementById("setDefaultLimit").value,
+                default_tone: document.getElementById("setDefaultTone").value.trim(),
+            })
         });
         const data = await res.json();
-        window.showToast(data.message || "Updated", res.ok && data.success ? "success" : "error");
-        loadAdminUsersAndActivity();
-    } catch (err) {
-        window.showToast("Failed to update user permissions", "error");
-    }
-}
+        window.App.showToast(data.message || "Settings saved", res.ok ? "success" : "error");
+    });
 
-async function loadAdminOutboxAndInquiries() {
-    const outboxEl = document.getElementById("adminOutboxList");
-    const inqEl = document.getElementById("adminInquiriesList");
-
-    try {
-        const [outRes, inqRes] = await Promise.all([
-            window.secureFetch("/gw/admin/outbox"),
-            window.secureFetch("/gw/admin/inquiries")
-        ]);
-
-        if (outboxEl && outRes.ok) {
-            const d = await outRes.json();
-            const items = (d.outbox || []).slice(0, 8);
-            outboxEl.innerHTML = items.length
-                ? items.map(m => `<div style="padding:0.45rem 0;border-bottom:1px solid #e2e8f0;font-size:0.8rem;"><b>${window.escapeHtml(m.event_id)}</b> &bull; ${window.escapeHtml(m.created_at)} <span class="badge badge-verified">${window.escapeHtml(m.status)}</span></div>`).join("")
-                : `<span style="font-size:0.82rem;color:#64748b;">No queued deliveries logged yet.</span>`;
-        }
-
-        if (inqEl && inqRes.ok) {
-            const list = (await inqRes.json()).slice(0, 8);
-            inqEl.innerHTML = list.length
-                ? list.map(q => `<div style="padding:0.45rem 0;border-bottom:1px solid #e2e8f0;font-size:0.8rem;"><b>${window.escapeHtml(q.reference_code)}</b> &bull; ${window.escapeHtml(q.category)} <span class="badge badge-verified">${window.escapeHtml(q.status)}</span></div>`).join("")
-                : `<span style="font-size:0.82rem;color:#64748b;">No customer inquiries yet.</span>`;
-        }
-    } catch (err) {
-        console.debug("Admin outbox/inquiries load error:", err);
-    }
-}
+    loadOverview();
+});

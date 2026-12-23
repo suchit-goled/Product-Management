@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Account Settings — {{ settings.app_name if settings else 'Catalog Studio' }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Account Settings</h1>
+        <p class="page-subtitle">Manage your profile details, generation quota, and password.</p>
+    </div>
+</div>
+
+<div class="grid-2" style="max-width:880px;">
+    <section class="surface surface-pad">
+        <h2 style="font-size:15px;font-weight:600;margin-bottom:16px;">Profile &amp; Usage</h2>
+        <div class="field-group">
+            <span class="field-label">Username</span>
+            <div style="font-size:14px;font-weight:500;">{{ current_user.username }}</div>
+        </div>
+        <div class="field-group">
+            <span class="field-label">Email</span>
+            <div style="font-size:14px;">{{ current_user.email }}</div>
+        </div>
+        <div class="field-group">
+            <span class="field-label">Role</span>
+            <div><span class="role-tag">{{ current_user.role }}</span></div>
+        </div>
+        <div class="field-group" style="margin-bottom:0;">
+            <div class="field-label-row">
+                <span class="field-label">AI Generations Used</span>
+                <span class="field-hint">{{ current_user.generations_used }} / {{ current_user.generation_limit }}</span>
+            </div>
+            {% set pct = ((current_user.generations_used / current_user.generation_limit) * 100) if current_user.generation_limit else 0 %}
+            <div class="upload-progress-track" style="height:6px;margin-top:4px;">
+                <div class="upload-progress-fill" style="width:{{ [pct, 100]|min }}%;"></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="surface surface-pad">
+        <h2 style="font-size:15px;font-weight:600;margin-bottom:16px;">Change Password</h2>
+        <div id="accountAlert" class="inline-alert" style="display:none;"></div>
+        <form id="changePasswordForm">
+            <div class="field-group">
+                <label class="field-label" for="currentPassword">Current password</label>
+                <input type="password" id="currentPassword" class="input" required autocomplete="current-password">
+            </div>
+            <div class="field-group">
+                <label class="field-label" for="newPassword">New password</label>
+                <input type="password" id="newPassword" class="input" required autocomplete="new-password">
+            </div>
+            <button type="submit" class="btn btn-primary">Update password</button>
+        </form>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/account.js') }}" defer></script>
+{% endblock %}

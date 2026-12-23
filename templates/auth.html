@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>Sign In — {{ settings.app_name if settings else 'Catalog Studio' }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-auth-mode="{{ auth_mode }}">
+    <div class="auth-page">
+        <div class="auth-card">
+            <div class="auth-brand">
+                <span class="brand-mark">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                </span>
+                <span>{{ settings.app_name if settings else 'Catalog Studio' }}</span>
+            </div>
+
+            <div id="authAlert" class="inline-alert" style="display:none;"></div>
+
+            {% if auth_mode == 'login' %}
+            <h1 class="auth-title">Sign in to your account</h1>
+            <p class="auth-desc">Enter your credentials to open the catalog workspace.</p>
+            <form id="loginForm">
+                <div class="field-group">
+                    <label class="field-label" for="loginIdentifier">Username or email</label>
+                    <input class="input" type="text" id="loginIdentifier" required autocomplete="username">
+                </div>
+                <div class="field-group">
+                    <div class="field-label-row">
+                        <label class="field-label" for="loginPassword">Password</label>
+                        <a href="/forgot-password" style="font-size:12px;color:var(--text-secondary);">Forgot password?</a>
+                    </div>
+                    <input class="input" type="password" id="loginPassword" required autocomplete="current-password">
+                </div>
+                <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">Sign in</button>
+            </form>
+            <div class="auth-links">
+                <span>Need an account? <a href="/register">Create account</a></span>
+            </div>
+
+            {% elif auth_mode == 'register' %}
+            <h1 class="auth-title">Create your account</h1>
+            <p class="auth-desc">Start generating structured product catalogs from images.</p>
+            <form id="registerForm">
+                <div class="field-group">
+                    <label class="field-label" for="regUsername">Username</label>
+                    <input class="input" type="text" id="regUsername" placeholder="e.g. alex_store" required autocomplete="username">
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="regEmail">Work email</label>
+                    <input class="input" type="email" id="regEmail" placeholder="name@company.com" required autocomplete="email">
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="regPassword">Password</label>
+                    <input class="input" type="password" id="regPassword" placeholder="Minimum 8 characters with letters & numbers" required autocomplete="new-password">
+                </div>
+                <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">Create account</button>
+            </form>
+            <div class="auth-links">
+                <span>Already have an account? <a href="/login">Sign in</a></span>
+            </div>
+
+            {% elif auth_mode == 'forgot' %}
+            <h1 class="auth-title">Reset your password</h1>
+            <p class="auth-desc">Enter your account email to generate a password reset link.</p>
+            <form id="forgotForm">
+                <div class="field-group">
+                    <label class="field-label" for="forgotEmail">Email address</label>
+                    <input class="input" type="email" id="forgotEmail" required autocomplete="email">
+                </div>
+                <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">Send reset link</button>
+            </form>
+            <div id="resetLinkContainer" style="display:none;margin-top:16px;"></div>
+            <div class="auth-links">
+                <a href="/login">Back to sign in</a>
+            </div>
+
+            {% elif auth_mode == 'reset' %}
+            <h1 class="auth-title">Choose a new password</h1>
+            <p class="auth-desc">Enter your new password below.</p>
+            <form id="resetForm">
+                <div class="field-group">
+                    <label class="field-label" for="resetEmail">Email address</label>
+                    <input class="input" type="email" id="resetEmail" value="{{ reset_email }}" required>
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="resetToken">Reset token</label>
+                    <input class="input" type="text" id="resetToken" value="{{ reset_token }}" required>
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="resetNewPassword">New password</label>
+                    <input class="input" type="password" id="resetNewPassword" required autocomplete="new-password">
+                </div>
+                <button type="submit" id="authSubmitBtn" class="btn btn-primary btn-lg" style="width:100%;">Reset password</button>
+            </form>
+            <div class="auth-links">
+                <a href="/login">Back to sign in</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/common.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/auth.js') }}" defer></script>
+</body>
+</html>

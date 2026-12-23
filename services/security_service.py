@@ -1,7 +1,6 @@
 """
 Product Catalog - Cryptographic Validation & Input Security Service
-Provides constant-time CSRF verification, Luhn payment card validation,
-authoritative server-side checkout calculation, CSV injection protection,
+Provides constant-time CSRF verification, CSV injection protection,
 password strength enforcement, and canonical path traversal containment.
 """
 import os
@@ -9,7 +8,6 @@ import re
 import hmac
 import hashlib
 import secrets
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timezone
 from config import Config
 
@@ -20,7 +18,6 @@ from config import Config
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}$")
 USERNAME_REGEX = re.compile(r"^[a-z0-9_.-]{3,32}$")
-GA4_ID_REGEX = re.compile(r"^G-[A-Z0-9]{6,16}$")
 
 
 def validate_email_address(email: str) -> bool:
@@ -112,95 +109,13 @@ def verify_guest_csrf_token(token: str, max_age_seconds: int = 14400) -> bool:
     return hmac.compare_digest(sig, expected_sig)
 
 
-# ==============================================================================
-# CHECKOUT SECURITY: LUHN VALIDATION & AUTHORITATIVE PRICING ALGORITHM
-# ==============================================================================
-
-def validate_luhn_card(card_number: str) -> bool:
-    """
-    Validates payment card digits using standard Mod-10 Luhn checksum algorithm.
-    Rejects non-numeric, short (<13), or checksum-invalid cards.
-    """
-    digits_only = re.sub(r"[\s-]", "", card_number or "")
-    if not digits_only.isdigit() or not (13 <= len(digits_only) <= 19):
-        return False
-
-    total = 0
-    reverse_digits = digits_only[::-1]
-    for idx, ch in enumerate(reverse_digits):
-        n = int(ch)
-        if idx % 2 == 1:
-            n *= 2
-            if n > 9:
-                n -= 9
-        total += n
-    return (total % 10) == 0
-
-
-def validate_card_expiry(exp_str: str) -> bool:
-    """Validates MM/YY expiry date and confirms card is not expired."""
-    if not exp_str:
-        return False
-    m = re.match(r"^(0[1-9]|1[0-2])\s*/\s*(\d{2}|\d{4})$", exp_str.strip())
-    if not m:
-        return False
-    month = int(m.group(1))
-    year_raw = m.group(2)
-    year = int(year_raw) + 2000 if len(year_raw) == 2 else int(year_raw)
-
-    now = datetime.now()
-    if year < now.year or (year == now.year and month < now.month):
-        return False
-    if year > now.year + 25:
-        return False
-    return True
-
-
-def validate_card_cvv(cvv_str: str) -> bool:
-    """Validates 3 or 4 digit security code format (never stored)."""
-    return bool(re.match(r"^\d{3,4}$", (cvv_str or "").strip()))
-
-
-def parse_authoritative_price(price_str: str) -> tuple:
-    """
-    Extracts currency symbol and exact Decimal unit price from DB catalog string.
-    Returns (currency_symbol, Decimal_unit_price or None if unpriced).
-    """
-    if not price_str:
-        return "₹", None
-    raw = str(price_str).strip()
-    if raw.upper() in ("N/A", "NOT AVAILABLE", "UNSPECIFIED", "TBD", ""):
-        return "₹", None
-
-    currency = "$" if "$" in raw else ("€" if "€" in raw else ("£" if "£" in raw else "₹"))
-    cleaned = re.sub(r"\(.*?\)", "", raw)  # Remove "(estimated)" notes
-    match = re.search(r"([0-9][0-9,]*(?:\.[0-9]+)?)", cleaned)
-    if not match:
-        return currency, None
-
-    num_str = match.group(1).replace(",", "")
-    try:
-        dec = Decimal(num_str).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        if dec <= Decimal("0.00"):
-            return currency, None
-        return currency, dec
-    except InvalidOperation:
-        return currency, None
-
-
-def compute_order_totals(unit_price: Decimal, quantity: int = 1, tax_rate: Decimal = Decimal("0.18")) -> dict:
-    """Deterministic server-side Decimal monetary calculation (prevents frontend tampering)."""
-    qty = max(1, min(50, int(quantity)))
-    subtotal = (unit_price * qty).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    tax = (subtotal * tax_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    total = (subtotal + tax).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return {
-        "quantity": qty,
-        "unit_price": unit_price,
-        "subtotal": subtotal,
-        "tax": tax,
-        "total": total,
-    }
+def normalize_product_status(status: str, default: str = "completed") -> str:
+    """Enforces allowed product lifecycle statuses (draft, completed, failed)."""
+    allowed = {"draft", "completed", "failed"}
+    clean = (status or "").strip().lower()
+    if clean == "active":
+        return "completed"
+    return clean if clean in allowed else default
 
 
 # ==============================================================================
@@ -266,7 +181,7 @@ def sanitize_text_field(val, max_len: int = 500) -> str:
     return cleaned[:max_len]
 
 
-def sanitize_hex_color(val: str, default: str = "#1e3a8a") -> str:
+def sanitize_hex_color(val: str, default: str = "#18181b") -> str:
     """Validates CSS 6-digit hex color safely to prevent injection in PDF/CSS branding."""
     if not val:
         return default
@@ -274,10 +189,3 @@ def sanitize_hex_color(val: str, default: str = "#1e3a8a") -> str:
     if re.match(r"^#[0-9a-fA-F]{6}$", raw):
         return raw.lower()
     return default
-
-
-def normalize_product_status(status: str, default: str = "active") -> str:
-    """Enforces allowed product lifecycle statuses."""
-    allowed = {"active", "draft", "archived"}
-    clean = (status or "").strip().lower()
-    return clean if clean in allowed else default

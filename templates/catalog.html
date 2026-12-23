@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}My Catalog — {{ settings.app_name if settings else 'Catalog Studio' }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">My Catalog</h1>
+        <p class="page-subtitle">Review, edit, duplicate, and export your generated product listings.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="bulkExportBtn" class="btn btn-secondary" style="display:none;">Export selected (<span id="selectedCountLabel">0</span>)</button>
+        <a href="/" class="btn btn-primary">New Product</a>
+    </div>
+</div>
+
+<div class="surface filter-bar">
+    <div class="filter-controls">
+        <div class="search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="catalogSearch" class="input" placeholder="Search products...">
+        </div>
+        <select id="catalogCategoryFilter" class="select" style="width:auto;min-width:160px;">
+            <option value="all">All categories</option>
+        </select>
+        <select id="catalogStatusFilter" class="select" style="width:auto;min-width:140px;">
+            <option value="all">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="draft">Draft</option>
+            <option value="failed">Generation Failed</option>
+        </select>
+        <select id="catalogSortSelect" class="select" style="width:auto;min-width:150px;">
+            <option value="newest">Newest first</option>
+            <option value="updated">Recently updated</option>
+            <option value="name_asc">Name (A-Z)</option>
+            <option value="name_desc">Name (Z-A)</option>
+        </select>
+    </div>
+
+    <div style="display:flex;gap:6px;">
+        <button type="button" id="gridViewBtn" class="btn btn-secondary btn-sm">Grid</button>
+        <button type="button" id="listViewBtn" class="btn btn-ghost btn-sm">List</button>
+    </div>
+</div>
+
+<div id="catalogGrid" class="catalog-grid"></div>
+<div id="catalogList" class="surface table-wrap" style="display:none;"></div>
+
+<div id="catalogEmpty" class="surface empty-workspace-state" style="display:none;">
+    <h3>No products in your catalog yet</h3>
+    <p>Upload a product image in the workspace to generate and save your first catalog entry.</p>
+    <div style="margin-top:16px;">
+        <a href="/" class="btn btn-primary">Go to Generate Product</a>
+    </div>
+</div>
+
+<div id="catalogPagination" class="pagination-bar" style="display:none;">
+    <span id="paginationInfo"></span>
+    <div id="paginationControls" style="display:flex;gap:6px;"></div>
+</div>
+
+<!-- View Product Modal -->
+<div class="modal-backdrop" id="viewProductModal" role="dialog" aria-modal="true" aria-label="Product details">
+    <div class="modal-panel" style="max-width:680px;">
+        <div class="modal-header">
+            <h3 id="viewModalTitle">Product Details</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="viewProductModal">Close</button>
+        </div>
+        <div class="modal-body" id="viewModalBody"></div>
+        <div class="modal-footer">
+            <a id="viewModalEditLink" href="/" class="btn btn-secondary">Edit in Workspace</a>
+            <button type="button" id="viewModalExportBtn" class="btn btn-primary">Export</button>
+        </div>
+    </div>
+</div>
+
+<!-- Export Dialog -->
+<div class="modal-backdrop" id="catalogExportModal" role="dialog" aria-modal="true" aria-label="Export products">
+    <div class="modal-panel">
+        <div class="modal-header">
+            <h3>Export Catalog Products</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="catalogExportModal">Close</button>
+        </div>
+        <div class="modal-body">
+            <div class="field-group">
+                <label class="field-label" for="catExportFormat">Export format</label>
+                <select id="catExportFormat" class="select">
+                    <option value="pdf">PDF Catalog (.pdf)</option>
+                    <option value="csv">CSV Spreadsheet (.csv)</option>
+                    <option value="xlsx">Excel Workbook (.xlsx)</option>
+                    <option value="json">JSON Feed (.json)</option>
+                </select>
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+                <label class="field-label">Fields to include</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="cat-export-field" value="basic" checked> Basic Information</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="cat-export-field" value="description" checked> Descriptions &amp; Features</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="cat-export-field" value="attributes" checked> Product Attributes</label>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;"><input type="checkbox" class="cat-export-field" value="seo" checked> SEO Information</label>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="catalogExportModal">Cancel</button>
+            <button type="button" id="confirmCatExportBtn" class="btn btn-primary">Download Export</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/catalog.js') }}" defer></script>
+{% endblock %}

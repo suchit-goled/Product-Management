@@ -34,43 +34,62 @@ class ConfidenceItem(BaseModel):
 
 
 class CatalogExtractionSchema(BaseModel):
-    product_name: str = Field(description="Clear, accurate, marketable product title.")
-    brand: str = Field(description="Identified brand/manufacturer or 'Unspecified'.")
-    model: Optional[str] = Field(default=None, description="Exact model number/SKU if observed, else null.")
-    category: str = Field(description="Primary product category.")
-    price: str = Field(description="Observed price with currency symbol, estimated with '(estimated)', or 'Not Available'.")
-    dimensions: str = Field(description="Observed physical dimensions with units, or 'Not Available'.")
+    product_name: str = Field(description="Clear, accurate product name.")
+    product_title: str = Field(default="", description="Marketable e-commerce listing title.")
+    category: str = Field(description="Primary product category (e.g., Clothing, Electronics, Furniture, Beauty, Home).")
+    subcategory: str = Field(default="", description="Specific product subcategory.")
+    brand: str = Field(description="Identified brand/manufacturer ONLY if visible or provided, else 'Unspecified'.")
+    product_type: str = Field(default="", description="Specific item type (e.g., Wireless Earbuds, Crewneck T-Shirt, Accent Chair).")
+    model: Optional[str] = Field(default=None, description="Exact model number/SKU ONLY if readable, else null.")
+    price: str = Field(default="Not Available", description="Observed price ONLY if visibly printed or provided, else 'Not Available'.")
+    dimensions: str = Field(default="Not Available", description="Observed physical dimensions ONLY if visibly printed or provided, else 'Not Available'.")
     short_description: str = Field(description="Crisp 1-2 sentence product summary.")
-    description: str = Field(description="Accurate 2-3 paragraph marketing overview grounded strictly in observed facts.")
+    description: str = Field(description="Accurate 2-3 paragraph catalog overview grounded strictly in observed facts.")
     features: List[str] = Field(default_factory=list, description="Concise factual product feature bullets.")
-    specifications: List[SpecItem] = Field(default_factory=list, description="Key technical specification pairs.")
-    selling_points: List[str] = Field(default_factory=list, description="Top commercial value propositions.")
-    tags: List[str] = Field(default_factory=list, description="Relevant lowercase search tags.")
+    selling_points: List[str] = Field(default_factory=list, description="Key product highlights grounded in visible traits.")
+    benefits: List[str] = Field(default_factory=list, description="Practical customer benefits.")
+    use_cases: List[str] = Field(default_factory=list, description="Suggested real-world use cases.")
+    color: str = Field(default="", description="Observed primary color(s).")
+    material: str = Field(default="", description="Observed or clearly identifiable material ONLY if visually certain, else empty.")
+    pattern: str = Field(default="", description="Observed pattern (e.g., Solid, Striped, Geometric) or empty.")
+    style: str = Field(default="", description="Observed design style (e.g., Minimalist, Casual, Industrial).")
+    shape: str = Field(default="", description="Observed form or silhouette.")
+    finish: str = Field(default="", description="Observed surface finish (e.g., Matte, Glossy, Brushed, Textured).")
+    specifications: List[SpecItem] = Field(default_factory=list, description="Category-specific observable attributes (e.g. Clothing: Fit, Sleeve Type, Neck Style; Electronics: Device Type, Visible Ports; Furniture: Furniture Type).")
     seo_title: str = Field(description="SEO-optimized title under 60 characters.")
     seo_description: str = Field(description="SEO meta description around 140-160 characters.")
+    search_keywords: List[str] = Field(default_factory=list, description="Relevant search keywords.")
+    tags: List[str] = Field(default_factory=list, description="Relevant lowercase product tags.")
+    image_alt_text: str = Field(default="", description="Accessible descriptive alt text for the product image.")
+    url_slug: str = Field(default="", description="Clean lowercase hyphenated URL slug.")
     visible_label_text: str = Field(default="", description="Verbatim printed text/labels visible on the product or packaging.")
     verified_fields: List[str] = Field(default_factory=list, description="Fields directly observed on product/packaging/brief.")
-    suggested_fields: List[str] = Field(default_factory=list, description="Fields inferred or synthesized.")
+    suggested_fields: List[str] = Field(default_factory=list, description="Fields inferred or copywritten for user review.")
     field_confidence: List[ConfidenceItem] = Field(default_factory=list, description="Per-field confidence scores 0.0-1.0.")
-    overall_confidence: float = Field(default=0.75, ge=0.0, le=1.0, description="Overall extraction confidence 0.0-1.0.")
+    overall_confidence: float = Field(default=0.78, ge=0.0, le=1.0, description="Overall extraction confidence 0.0-1.0.")
 
 
 CATALOG_EXTRACTION_PROMPT = """
-You are Product Catalog AI, an expert multimodal product cataloging engine.
-Analyze the provided product input and produce accurate, structured product catalog data.
+You are Product Catalog AI, a precision multimodal product cataloging assistant for e-commerce teams.
+Analyze the provided product image and optional user instructions to generate clean, structured catalog data.
 
 CRITICAL ACCURACY & ANTI-HALLUCINATION RULES:
-1. GROUNDING IN EVIDENCE:
-   - Extract exact printed text visible on the product, packaging, tags, or OCR block into `visible_label_text`.
-   - Extract exact `brand`, `model` number/SKU, `price`, and `dimensions` when visibly printed or stated.
-   - DO NOT fabricate technical specs (e.g., exact battery mAh, chipset, IP ratings, wattage, weights) that are neither visible in the image/OCR nor unmistakably standard to the exact identified model.
-   - NEVER fabricate regulatory or safety certifications (UL, CE, FCC, BIS, RoHS, ISO) unless visibly printed or explicitly provided.
-   - If `price` or `dimensions` is NOT visible/provided, set `"Not Available"` (or if strongly identifiable mainstream retail product, provide market estimate strictly suffixed with `" (estimated)"` and mark that field in `suggested_fields` with confidence <= 0.55).
-2. CONFIDENCE & VERIFICATION:
-   - Put directly observed/printed fields in `verified_fields` (confidence 0.85-0.99).
-   - Put inferred or copywritten fields in `suggested_fields` (confidence 0.45-0.80).
-   - Output concise, accurate, commercial-ready titles, descriptions, features, specifications, selling points, and SEO fields.
-3. OUTPUT FORMAT:
+1. STRICT GROUNDING IN VISIBLE EVIDENCE:
+   - Extract exact printed text visible on the product, tags, or packaging into `visible_label_text`.
+   - Extract `brand`, `model`, `price`, and `dimensions` ONLY if visibly printed or explicitly provided in user instructions.
+   - DO NOT fabricate price, weight, dimensions, warranty, brand, technical specs (mAh, wattage, chipset), material composition percentages, regulatory certifications (UL, CE, FCC, BIS, RoHS, ISO, IP68), or medical/safety claims.
+   - If `price` or `dimensions` is NOT visible or provided, set `"Not Available"` (never invent prices or measurements).
+   - If `brand` is not visible or provided, set `"Unspecified"`.
+   - Leave uncertain attributes empty (`""`) rather than guessing.
+2. CATEGORY-SPECIFIC ATTRIBUTES (`specifications`):
+   - Clothing: include observable Fit, Sleeve Type, Neck Style, Occasion (only Fabric if stated or unmistakably clear).
+   - Electronics: include Device Type, Visible Ports, Visible Features, Model (if readable).
+   - Furniture: include Furniture Type, Design Style, Finish, Material (if visually clear).
+   - Other categories: include relevant observable structural/visual attributes.
+3. CONFIDENCE & VERIFICATION:
+   - Put directly observed/printed fields in `verified_fields`.
+   - Put copywritten or inferred fields in `suggested_fields`.
+4. OUTPUT FORMAT:
    - Return ONLY valid JSON conforming strictly to the required schema.
 """
 
@@ -258,7 +277,24 @@ def _build_ocr_prompt_block(ocr_result: dict) -> str:
     return "\n\nGROUND-TRUTH OCR & VISION CONTEXT:\n" + "\n".join(parts)
 
 
-def analyze_product_image(image_path: str, model_name: str = None, api_key: str = None, ocr_result: dict = None) -> dict:
+def _extract_token_usage(response) -> dict:
+    """Safely extracts token counts from a google-genai response when present."""
+    usage = getattr(response, "usage_metadata", None)
+    if not usage:
+        return {"prompt_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    prompt_t = int(getattr(usage, "prompt_token_count", 0) or 0)
+    cand_t = int(getattr(usage, "candidates_token_count", 0) or 0)
+    total_t = int(getattr(usage, "total_token_count", 0) or (prompt_t + cand_t))
+    return {"prompt_tokens": prompt_t, "output_tokens": cand_t, "total_tokens": total_t}
+
+
+def analyze_product_image(
+    image_path: str,
+    model_name: str = None,
+    api_key: str = None,
+    ocr_result: dict = None,
+    instructions: str = "",
+) -> dict:
     """
     Analyzes a product image using OpenCV/Vision OCR grounding + Gemini Multimodal structured output.
     Retries transient rate-limit/503 errors and falls back across Gemini models and offline draft cleanly.
@@ -321,20 +357,25 @@ def analyze_product_image(image_path: str, model_name: str = None, api_key: str 
             enhanced_pil = None
 
     ocr_block = _build_ocr_prompt_block(ocr_data)
+    notes_block = ""
+    if instructions and instructions.strip():
+        notes_block = f"\n\nUSER SUPPLIED PRODUCT NOTES / INSTRUCTIONS:\n{instructions.strip()[:1200]}"
     if enhanced_pil is not None:
         prompt_with_ocr = (
             "Analyze this product photo and return ONLY the structured catalog JSON. "
             "Image 1 is the original product photo (use for colors and appearance); "
             "Image 2 is OpenCV contrast-enhanced for reading fine packaging/label print."
             + ocr_block
+            + notes_block
         )
         contents_payload = [prompt_with_ocr, pil_img, enhanced_pil]
     else:
-        prompt_with_ocr = "Analyze this product photo and return ONLY the structured catalog JSON." + ocr_block
+        prompt_with_ocr = "Analyze this product photo and return ONLY the structured catalog JSON." + ocr_block + notes_block
         contents_payload = [prompt_with_ocr, pil_img]
 
     last_error = None
-    deadline = time.monotonic() + float(max(25, int(getattr(Config, "GEMINI_TIMEOUT_SECONDS", 45))))
+    t0 = time.monotonic()
+    deadline = t0 + float(max(25, int(getattr(Config, "GEMINI_TIMEOUT_SECONDS", 45))))
 
     for model in models_to_try:
         if not model:
@@ -352,7 +393,17 @@ def analyze_product_image(image_path: str, model_name: str = None, api_key: str 
                 raw_text = response.text or ""
                 cleaned_json = clean_json_text(raw_text)
                 data = json.loads(cleaned_json)
-                return _normalize_catalog_data(data, image_path, source=f"gemini:{model}", ocr_result=ocr_data)
+                norm = _normalize_catalog_data(
+                    data,
+                    image_path,
+                    source=f"gemini:{model}",
+                    ocr_result=ocr_data,
+                    input_brief=instructions or "",
+                )
+                norm["ai_model"] = model
+                norm["duration_ms"] = int((time.monotonic() - t0) * 1000)
+                norm["token_usage"] = _extract_token_usage(response)
+                return norm
             except json.JSONDecodeError as jde:
                 logger.warning(f"JSON decode failed for model {model}: {jde}")
                 last_error = f"Invalid JSON returned by {model}"
@@ -776,11 +827,40 @@ def _normalize_catalog_data(
 
     needs_verification = raw_conf < 0.8 or len(suggested_fields) >= len(verified_fields) or bool(hallucination_warnings)
 
+    product_title = str(data.get("product_title") or product_name).strip()
+    subcategory = str(data.get("subcategory") or "").strip()
+    product_type = str(data.get("product_type") or "").strip()
+
+    def _clean_str_list(val, max_items=10):
+        if isinstance(val, str):
+            items = [x.strip() for x in val.split(",") if x.strip()]
+        elif isinstance(val, list):
+            items = [str(x).strip() for x in val if str(x).strip()]
+        else:
+            items = []
+        return list(dict.fromkeys(items))[:max_items]
+
+    benefits = _clean_str_list(data.get("benefits", []), 8)
+    use_cases = _clean_str_list(data.get("use_cases", []), 8)
+    search_keywords = _clean_str_list(data.get("search_keywords", []), 15)
+    color = str(data.get("color") or "").strip()
+    material = str(data.get("material") or "").strip()
+    pattern = str(data.get("pattern") or "").strip()
+    style = str(data.get("style") or "").strip()
+    shape = str(data.get("shape") or "").strip()
+    finish = str(data.get("finish") or "").strip()
+    image_alt_text = str(data.get("image_alt_text") or f"{product_name} product image").strip()[:200]
+    raw_slug = str(data.get("url_slug") or product_name).strip().lower()
+    url_slug = re.sub(r"[^a-z0-9]+", "-", raw_slug).strip("-")[:80] or "product"
+
     result = {
         "product_name": product_name,
+        "product_title": product_title,
         "brand": brand,
         "model": model,
         "category": category,
+        "subcategory": subcategory,
+        "product_type": product_type,
         "price": price,
         "dimensions": dimensions,
         "short_description": short_desc,
@@ -788,9 +868,20 @@ def _normalize_catalog_data(
         "features": features,
         "specifications": specifications,
         "selling_points": selling_points,
+        "benefits": benefits,
+        "use_cases": use_cases,
+        "color": color,
+        "material": material,
+        "pattern": pattern,
+        "style": style,
+        "shape": shape,
+        "finish": finish,
         "tags": tags,
+        "search_keywords": search_keywords,
         "seo_title": seo_title,
         "seo_description": seo_desc,
+        "image_alt_text": image_alt_text,
+        "url_slug": url_slug,
         "ocr_text": combined_ocr,
         "ocr_source": ocr_source,
         "ocr_signals": signals,
@@ -806,3 +897,127 @@ def _normalize_catalog_data(
     if hallucination_warnings:
         result["warning"] = " ".join(hallucination_warnings)
     return result
+
+
+def regenerate_product_section(
+    section: str,
+    current_product: dict,
+    instructions: str = "",
+    image_path: str = "",
+    model_name: str = None,
+) -> dict:
+    """
+    Targeted regeneration of a single product section ('basic', 'description', 'attributes', 'seo')
+    preserving unrelated manual edits and minimizing AI token consumption.
+    """
+    section = (section or "").strip().lower()
+    if section not in ("basic", "description", "attributes", "seo"):
+        raise ValueError("Invalid section for regeneration")
+
+    client = get_genai_client()
+    if not client:
+        return {"success": False, "error": "Gemini AI key is not configured on the server."}
+
+    from google.genai import types
+    t0 = time.monotonic()
+
+    section_prompts = {
+        "basic": (
+            "Return ONLY a JSON object with keys: product_name, product_title, category, subcategory, brand, product_type. "
+            "Do not invent unprinted brand names."
+        ),
+        "description": (
+            "Return ONLY a JSON object with keys: short_description, description, features (array of strings), "
+            "selling_points (array of strings), benefits (array of strings), use_cases (array of strings). "
+            "Ground strictly in existing facts and visible image traits; do not invent certifications or specs."
+        ),
+        "attributes": (
+            "Return ONLY a JSON object with keys: color, material, pattern, style, shape, finish, "
+            "specifications (array of {\"key\": string, \"value\": string}). Leave unobservable values empty."
+        ),
+        "seo": (
+            "Return ONLY a JSON object with keys: seo_title (<=60 chars), seo_description (<=160 chars), "
+            "search_keywords (array), tags (array), image_alt_text, url_slug."
+        ),
+    }
+
+    context_summary = {
+        "product_name": current_product.get("product_name", ""),
+        "product_title": current_product.get("product_title", ""),
+        "category": current_product.get("category", ""),
+        "subcategory": current_product.get("subcategory", ""),
+        "brand": current_product.get("brand", ""),
+        "product_type": current_product.get("product_type", ""),
+        "short_description": current_product.get("short_description", ""),
+        "features": current_product.get("features", []),
+        "color": current_product.get("color", ""),
+        "material": current_product.get("material", ""),
+    }
+    prompt_text = (
+        f"Regenerate ONLY the '{section}' section for this product.\n"
+        f"{section_prompts[section]}\n"
+        f"Current product context: {json.dumps(context_summary, ensure_ascii=False)}\n"
+        f"Additional user instructions: {(instructions or 'None').strip()[:600]}"
+    )
+
+    contents = [prompt_text]
+    pil_img = None
+    if image_path and os.path.isfile(image_path):
+        try:
+            with Image.open(image_path) as raw_img:
+                raw_img.load()
+                pil_img = raw_img.copy()
+            contents.append(pil_img)
+        except Exception:
+            pass
+
+    models_to_try = [model_name] if model_name else []
+    for m in DEFAULT_MODELS:
+        if m not in models_to_try:
+            models_to_try.append(m)
+
+    for model in models_to_try:
+        if not model:
+            continue
+        try:
+            kwargs = {
+                "system_instruction": CATALOG_EXTRACTION_PROMPT,
+                "response_mime_type": "application/json",
+                "temperature": 0.25,
+                "max_output_tokens": 1500,
+            }
+            thinking_cls = getattr(types, "ThinkingConfig", None)
+            if thinking_cls is not None:
+                level = "MINIMAL" if "flash-lite" in model.lower() else "LOW"
+                kwargs["thinking_config"] = thinking_cls(thinking_level=level)
+
+            resp = client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(**kwargs),
+            )
+            parsed = json.loads(clean_json_text(resp.text or ""))
+            # Normalize specifications if list of {key, value}
+            if section == "attributes" and isinstance(parsed.get("specifications"), list):
+                spec_dict = {}
+                for it in parsed["specifications"]:
+                    if isinstance(it, dict) and it.get("key"):
+                        spec_dict[str(it["key"]).strip()] = str(it.get("value") or "").strip()
+                parsed["specifications"] = spec_dict
+            if section == "seo" and parsed.get("url_slug"):
+                parsed["url_slug"] = re.sub(r"[^a-z0-9]+", "-", str(parsed["url_slug"]).lower()).strip("-")[:80]
+            return {
+                "success": True,
+                "section": section,
+                "data": parsed,
+                "ai_model": model,
+                "duration_ms": int((time.monotonic() - t0) * 1000),
+                "token_usage": _extract_token_usage(resp),
+            }
+        except Exception as exc:
+            logger.warning(f"Section regeneration failed on {model}: {str(exc)[:180]}")
+            if _is_auth_ai_error(str(exc), exc=exc):
+                break
+            continue
+
+    return {"success": False, "error": "AI service temporarily unavailable for section regeneration."}

@@ -979,45 +979,49 @@ def regenerate_product_section(
     for model in models_to_try:
         if not model:
             continue
-        try:
-            kwargs = {
-                "system_instruction": CATALOG_EXTRACTION_PROMPT,
-                "response_mime_type": "application/json",
-                "temperature": 0.25,
-                "max_output_tokens": 1500,
-            }
-            thinking_cls = getattr(types, "ThinkingConfig", None)
-            if thinking_cls is not None:
-                level = "MINIMAL" if "flash-lite" in model.lower() else "LOW"
-                kwargs["thinking_config"] = thinking_cls(thinking_level=level)
+        for attempt in range(2):
+            try:
+                kwargs = {
+                    "system_instruction": CATALOG_EXTRACTION_PROMPT,
+                    "response_mime_type": "application/json",
+                    "temperature": 0.25,
+                    "max_output_tokens": 1500,
+                }
+                thinking_cls = getattr(types, "ThinkingConfig", None)
+                if thinking_cls is not None:
+                    level = "MINIMAL" if "flash-lite" in model.lower() else "LOW"
+                    kwargs["thinking_config"] = thinking_cls(thinking_level=level)
 
-            resp = client.models.generate_content(
-                model=model,
-                contents=contents,
-                config=types.GenerateContentConfig(**kwargs),
-            )
-            parsed = json.loads(clean_json_text(resp.text or ""))
-            # Normalize specifications if list of {key, value}
-            if section == "attributes" and isinstance(parsed.get("specifications"), list):
-                spec_dict = {}
-                for it in parsed["specifications"]:
-                    if isinstance(it, dict) and it.get("key"):
-                        spec_dict[str(it["key"]).strip()] = str(it.get("value") or "").strip()
-                parsed["specifications"] = spec_dict
-            if section == "seo" and parsed.get("url_slug"):
-                parsed["url_slug"] = re.sub(r"[^a-z0-9]+", "-", str(parsed["url_slug"]).lower()).strip("-")[:80]
-            return {
-                "success": True,
-                "section": section,
-                "data": parsed,
-                "ai_model": model,
-                "duration_ms": int((time.monotonic() - t0) * 1000),
-                "token_usage": _extract_token_usage(resp),
-            }
-        except Exception as exc:
-            logger.warning(f"Section regeneration failed on {model}: {str(exc)[:180]}")
-            if _is_auth_ai_error(str(exc), exc=exc):
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(**kwargs),
+                )
+                parsed = json.loads(clean_json_text(resp.text or ""))
+                # Normalize specifications if list of {key, value}
+                if section == "attributes" and isinstance(parsed.get("specifications"), list):
+                    spec_dict = {}
+                    for it in parsed["specifications"]:
+                        if isinstance(it, dict) and it.get("key"):
+                            spec_dict[str(it["key"]).strip()] = str(it.get("value") or "").strip()
+                    parsed["specifications"] = spec_dict
+                if section == "seo" and parsed.get("url_slug"):
+                    parsed["url_slug"] = re.sub(r"[^a-z0-9]+", "-", str(parsed["url_slug"]).lower()).strip("-")[:80]
+                return {
+                    "success": True,
+                    "section": section,
+                    "data": parsed,
+                    "ai_model": model,
+                    "duration_ms": int((time.monotonic() - t0) * 1000),
+                    "token_usage": _extract_token_usage(resp),
+                }
+            except Exception as exc:
+                logger.warning(f"Section regeneration failed on {model} (attempt {attempt + 1}): {str(exc)[:180]}")
+                if _is_auth_ai_error(str(exc), exc=exc):
+                    return {"success": False, "error": "Gemini API authentication failed on server."}
+                if _is_retryable_ai_error(str(exc), exc=exc) and attempt == 0:
+                    time.sleep(0.6 + random.uniform(0.1, 0.3))
+                    continue
                 break
-            continue
 
     return {"success": False, "error": "AI service temporarily unavailable for section regeneration."}

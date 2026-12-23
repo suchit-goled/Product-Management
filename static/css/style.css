@@ -884,6 +884,30 @@ button {
     vertical-align: middle;
 }
 
+.candidate-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    flex-wrap: wrap;
+}
+
+.source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    flex-wrap: wrap;
+}
+
 /* ============================================================================
    My Catalog & Admin Tables / Grids
    ============================================================================ */
@@ -1332,6 +1356,15 @@ button {
 }
 
 /* Responsive Breakpoints (1920px -> 360px) */
+@media (max-width: 980px) {
+    .top-nav, .header-right .user-chip, .header-right .desktop-logout-btn {
+        display: none;
+    }
+    .mobile-menu-btn {
+        display: inline-flex;
+    }
+}
+
 @media (max-width: 960px) {
     .workspace-layout {
         grid-template-columns: 1fr;
@@ -1349,12 +1382,6 @@ button {
 }
 
 @media (max-width: 768px) {
-    .top-nav, .header-right .user-chip, .header-right .desktop-logout-btn {
-        display: none;
-    }
-    .mobile-menu-btn {
-        display: inline-flex;
-    }
     .header-inner {
         padding: 0 16px;
     }

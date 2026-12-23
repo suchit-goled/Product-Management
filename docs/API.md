@@ -13,7 +13,8 @@ All API routes return JSON and enforce opaque `HttpOnly` session cookies plus `X
 
 ## AI Product Generation (`/api/ai`)
 - `POST /api/ai/upload-image` — Multipart `image` upload (`PNG`, `JPG`, `JPEG`, `WEBP`), EXIF scrubbing, WebP optimization.
-- `POST /api/ai/generate` — Analyze uploaded image + optional `instructions` via Gemini Multimodal + OpenCV/OCR grounding.
+- `GET /api/ai/progress/<job_id>` — Live 10-stage research pipeline progress polling endpoint.
+- `POST /api/ai/generate` — Identify commercial product via Vision + OCR, search official/retailer sources (`Tavily`/`Brave`/`SerpAPI`/Gemini `google_search` grounding + Wikipedia/Wikidata/OpenFoodFacts fallback), evaluate match confidence (`HIGH`/`MEDIUM`/`LOW`, candidate selection or manual recovery), research official specs + brand-claimed features + Indian retailer INR pricing, and verify sources (or run generic fallback for unbranded items).
 - `POST /api/ai/regenerate-section` — Regenerate a single section (`basic`, `description`, `attributes`, `seo`) while preserving unrelated manual edits.
 
 ## My Catalog (`/api/products`)

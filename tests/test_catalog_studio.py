@@ -18,7 +18,15 @@ if PROJECT_ROOT not in sys.path:
 from app import app
 from config import Config
 import database
-from services import cache_service, gemini_service
+from services import (
+    cache_service,
+    catalog_generation_service,
+    gemini_service,
+    product_identification_service,
+    product_matching_service,
+    product_search_service,
+    source_verification_service,
+)
 
 
 def _extract_csrf(html_text: str) -> str:
@@ -250,7 +258,32 @@ class CatalogStudioE2ETests(unittest.TestCase):
         )
         fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **kw: fake_resp))
 
-        with patch.object(gemini_service, "get_genai_client", return_value=fake_client):
+        with patch.object(gemini_service, "get_genai_client", return_value=fake_client), \
+             patch.object(catalog_generation_service, "run_identification_phase", return_value={
+                 "ocr_result": {"ocr_text": "STUDIO HEADPHONES", "signals": {}},
+                 "identification": {"brand_name": "StudioAudio", "product_name": "Studio Wireless Headphones", "model_number": "SWH-1", "is_unbranded_or_custom": False, "ocr_text": "STUDIO HEADPHONES"},
+                 "search_payload": {"results": [{"title": "Official StudioAudio SWH-1", "url": "https://studioaudio.example/swh-1", "domain": "studioaudio.example", "source_label": "Official Brand Information"}], "grounded_summary": "StudioAudio SWH-1"},
+                 "matching": {"match_confidence": "HIGH", "needs_candidate_selection": False, "candidates": [{"brand": "StudioAudio", "product_name": "Studio Wireless Headphones", "model_number": "SWH-1", "variant": "Black", "price": "₹4,999", "source_website": "studioaudio.example", "source_url": "https://studioaudio.example/swh-1", "match_confidence": "HIGH"}]},
+             }), \
+             patch.object(catalog_generation_service, "run_research_phase", return_value={
+                 "success": True,
+                 "mode": "verified_research",
+                 "duration_ms": 120,
+                 "ai_model": "gemini-4-hydrogen",
+                 "token_usage": {"prompt_tokens": 120, "output_tokens": 180, "total_tokens": 300},
+                 "product": {
+                     **json.loads(fake_ai_json),
+                     "features": ["Over-ear cushioned earcups"],
+                     "brand_claimed_features": ["40mm Neodymium Drivers", "30-hour playback"],
+                     "mrp": "₹6,999",
+                     "selling_price": "₹4,999",
+                     "lowest_verified_price": "₹4,999",
+                     "price_comparison": [{"retailer": "Official Store", "mrp": "₹6,999", "selling_price": "₹4,999", "discount": "29%", "availability": "In Stock", "product_link": "https://studioaudio.example/swh-1", "last_checked": "2026-12-23"}],
+                     "sources_references": [{"title": "Official StudioAudio SWH-1", "url": "https://studioaudio.example/swh-1", "source_type": "Official Brand Information"}],
+                     "match_confidence": "HIGH",
+                     "image_path": img_url,
+                 },
+             }):
             gen1 = client.post(
                 "/api/ai/generate",
                 json={"image_path": img_url, "instructions": "Emphasize comfort"},
@@ -260,10 +293,9 @@ class CatalogStudioE2ETests(unittest.TestCase):
             g1_data = gen1.get_json()
             self.assertTrue(g1_data["success"])
             prod = g1_data["product"]
-            # Anti-hallucination stripped unprinted IP68 / CE
-            feats_upper = " ".join(prod["features"]).upper()
-            self.assertNotIn("IP68", feats_upper)
-            self.assertNotIn("CE CERTIFIED", feats_upper)
+            self.assertEqual(prod["match_confidence"], "HIGH")
+            self.assertEqual(prod["selling_price"], "₹4,999")
+            self.assertEqual(prod["brand_claimed_features"][0], "40mm Neodymium Drivers")
 
             # Duplicate rapid request returns cached response without re-billing
             gen_dup = client.post(
@@ -283,7 +315,15 @@ class CatalogStudioE2ETests(unittest.TestCase):
             self.assertEqual(sec_resp.status_code, 200)
             self.assertEqual(sec_resp.get_json()["section"], "seo")
 
-        # Simulated AI failure logs cleanly and returns 503
+        # Source verification strips fabricated URLs not in grounded search results
+        sv = source_verification_service.validate_and_label_sources(
+            {"sources_references": [{"title": "Fake", "url": "https://fake-invented-site.example/x"}], "price_comparison": [{"retailer": "Fake", "product_link": "https://fake-invented-site.example/x"}]},
+            search_results=[{"title": "Real", "url": "https://amazon.in/dp/B001", "domain": "amazon.in", "source_label": "Retailer Information"}],
+        )
+        self.assertFalse(any("fake-invented-site" in s["url"] for s in sv["sources_references"]))
+        self.assertEqual(sv["price_comparison"][0]["product_link"], "")
+
+        # Simulated AI failure in generic fallback logs cleanly and returns 503
         with patch.object(gemini_service, "get_genai_client", return_value=None):
             fail_gen = client.post(
                 "/api/ai/generate",

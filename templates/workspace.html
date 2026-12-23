@@ -100,11 +100,17 @@
             <p>Upload a product image on the left, add optional context if needed, and click Generate Product Details to populate editable specifications and SEO copy.</p>
         </div>
 
-        <!-- Step 2 & 3: Skeleton Loaders -->
+        <!-- Step 2 & 3: Skeleton Loaders with Live Stage Progress -->
         <div id="generationSkeleton" class="surface generation-skeleton">
-            <div class="skeleton-status-row">
-                <span class="spinner-sm"></span>
-                <span id="skeletonStatusText">Identifying product attributes</span>
+            <div class="skeleton-status-row" style="justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="spinner-sm"></span>
+                    <span id="skeletonStatusText">Analysing product image</span>
+                </div>
+                <span id="skeletonStageCount" class="field-hint">Stage 1 of 10</span>
+            </div>
+            <div class="upload-progress-track" style="height:4px;">
+                <div id="researchProgressFill" class="upload-progress-fill" style="width:10%;"></div>
             </div>
             <div class="skeleton-line lg"></div>
             <div class="skeleton-line sm"></div>
@@ -116,18 +122,62 @@
             <div class="skeleton-box"></div>
         </div>
 
+        <!-- Non-Product Image Notice Panel -->
+        <div id="notProductPanel" class="surface surface-pad" style="display:none;">
+            <div class="section-head">
+                <div>
+                    <h3>Not a product</h3>
+                    <p id="notProductReason" class="field-hint" style="margin-top:4px;">The uploaded image does not appear to be a product. Please upload a photo of a product.</p>
+                </div>
+                <span class="status-badge status-failed">NOT A PRODUCT</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                <button type="button" id="uploadProductPhotoBtn" class="btn btn-primary btn-sm">Upload a product photo</button>
+            </div>
+        </div>
+
+        <!-- Candidate Selection & Manual Identification Recovery Panel -->
+        <div id="candidateSelectionPanel" class="surface surface-pad" style="display:none;">
+            <div class="section-head">
+                <div>
+                    <h3 id="candidatePanelTitle">Confirm Matching Product</h3>
+                    <p id="candidatePanelSubtitle" class="field-hint" style="margin-top:2px;"></p>
+                </div>
+                <span id="candidateMatchBadge" class="status-badge">MEDIUM</span>
+            </div>
+            <div id="candidateCardsList" class="candidate-list" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;"></div>
+
+            <div style="padding-top:16px;border-top:1px solid var(--border);">
+                <div class="field-label" style="margin-bottom:10px;">Refine identification manually or switch to generic mode</div>
+                <div class="grid-2">
+                    <div class="field-group"><label class="field-label" for="manualBrandInput">Brand name</label><input type="text" id="manualBrandInput" class="input" placeholder="e.g., Apple, Samsung, boAt"></div>
+                    <div class="field-group"><label class="field-label" for="manualModelInput">Model number</label><input type="text" id="manualModelInput" class="input" placeholder="e.g., A2633, WH-1000XM5"></div>
+                    <div class="field-group"><label class="field-label" for="manualBarcodeInput">Barcode / GTIN</label><input type="text" id="manualBarcodeInput" class="input" placeholder="EAN / UPC digits"></div>
+                    <div class="field-group"><label class="field-label" for="manualUrlInput">Official product URL</label><input type="url" id="manualUrlInput" class="input" placeholder="https://..."></div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="retryWithHintsBtn" class="btn btn-primary btn-sm">Research with details</button>
+                    <button type="button" id="uploadPackagingBtn" class="btn btn-secondary btn-sm">Upload packaging / label photo</button>
+                    <button type="button" id="useGenericFallbackBtn" class="btn btn-ghost btn-sm">Generate generic catalog</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Step 4: Editable Structured Product Sections -->
         <div id="editorSections" class="editor-sections" style="display:none;">
             <!-- 1. Basic Information -->
             <section class="surface editor-section reveal-section" data-section="basic">
                 <div class="section-head">
-                    <h3>1. Basic Information</h3>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <h3>1. Product Identity</h3>
+                        <span id="matchConfidenceBadge" class="status-badge">HIGH</span>
+                    </div>
                     <button type="button" class="btn btn-ghost btn-sm" data-regen-section="basic">Regenerate</button>
                 </div>
                 <div class="grid-2">
                     <div class="field-group">
                         <div class="field-label-row">
-                            <label class="field-label" for="fProductName">Product Name</label>
+                            <label class="field-label" for="fProductName">Official Product Name</label>
                             <button type="button" class="btn btn-ghost btn-sm" data-copy-field="fProductName">Copy</button>
                         </div>
                         <input type="text" id="fProductName" class="input track-edit">
@@ -141,32 +191,51 @@
                     </div>
                 </div>
                 <div class="grid-3">
-                    <div class="field-group">
-                        <label class="field-label" for="fCategory">Category</label>
-                        <input type="text" id="fCategory" class="input track-edit">
-                    </div>
-                    <div class="field-group">
-                        <label class="field-label" for="fSubcategory">Subcategory</label>
-                        <input type="text" id="fSubcategory" class="input track-edit">
-                    </div>
-                    <div class="field-group">
-                        <label class="field-label" for="fProductType">Product Type</label>
-                        <input type="text" id="fProductType" class="input track-edit">
-                    </div>
+                    <div class="field-group"><label class="field-label" for="fBrand">Brand</label><input type="text" id="fBrand" class="input track-edit" placeholder="Unspecified"></div>
+                    <div class="field-group"><label class="field-label" for="fManufacturer">Manufacturer</label><input type="text" id="fManufacturer" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fProductSeries">Product Series</label><input type="text" id="fProductSeries" class="input track-edit"></div>
                 </div>
                 <div class="grid-3">
-                    <div class="field-group" style="margin-bottom:0;">
-                        <label class="field-label" for="fBrand">Brand (if identifiable)</label>
-                        <input type="text" id="fBrand" class="input track-edit" placeholder="Unspecified">
-                    </div>
-                    <div class="field-group" style="margin-bottom:0;">
-                        <label class="field-label" for="fModel">Model / SKU</label>
-                        <input type="text" id="fModel" class="input track-edit">
-                    </div>
-                    <div class="field-group" style="margin-bottom:0;">
-                        <label class="field-label" for="fPrice">Price (only if visible/known)</label>
-                        <input type="text" id="fPrice" class="input track-edit" placeholder="Not Available">
-                    </div>
+                    <div class="field-group"><label class="field-label" for="fModelName">Model Name</label><input type="text" id="fModelName" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fModel">Model Number / SKU</label><input type="text" id="fModel" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fGtin">GTIN / EAN / Barcode</label><input type="text" id="fGtin" class="input track-edit"></div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group"><label class="field-label" for="fCategory">Category</label><input type="text" id="fCategory" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fSubcategory">Subcategory</label><input type="text" id="fSubcategory" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fProductType">Product Type</label><input type="text" id="fProductType" class="input track-edit"></div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group" style="margin-bottom:0;"><label class="field-label" for="fVariant">Variant</label><input type="text" id="fVariant" class="input track-edit"></div>
+                    <div class="field-group" style="margin-bottom:0;"><label class="field-label" for="fStorage">Storage / Capacity</label><input type="text" id="fStorage" class="input track-edit"></div>
+                    <div class="field-group" style="margin-bottom:0;"><label class="field-label" for="fCountry">Country of Origin</label><input type="text" id="fCountry" class="input track-edit"></div>
+                </div>
+                <input type="hidden" id="fPrice">
+            </section>
+
+            <!-- 2. Pricing & Real-Time Price Comparison -->
+            <section class="surface editor-section reveal-section" data-section="pricing">
+                <div class="section-head">
+                    <h3>2. Verified Pricing &amp; Retailer Comparison</h3>
+                    <span id="priceUpdatedLabel" class="field-hint"></span>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group"><label class="field-label" for="fMrp">MRP</label><input type="text" id="fMrp" class="input track-edit" placeholder="Price unavailable"></div>
+                    <div class="field-group"><label class="field-label" for="fSellingPrice">Market Selling Price</label><input type="text" id="fSellingPrice" class="input track-edit" placeholder="Price unavailable"></div>
+                    <div class="field-group"><label class="field-label" for="fLowestPrice">Lowest Verified Price</label><input type="text" id="fLowestPrice" class="input track-edit" placeholder="Price unavailable"></div>
+                </div>
+                <div class="grid-3">
+                    <div class="field-group"><label class="field-label" for="fDiscountPct">Discount %</label><input type="text" id="fDiscountPct" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fAvailability">Availability</label><input type="text" id="fAvailability" class="input track-edit"></div>
+                    <div class="field-group"><label class="field-label" for="fUserSellingPrice">Your Selling Price (Custom)</label><input type="text" id="fUserSellingPrice" class="input track-edit" placeholder="Optional store price"></div>
+                </div>
+                <div id="priceComparisonWrap" class="table-wrap" style="display:none;border:1px solid var(--border);border-radius:var(--radius-sm);">
+                    <table class="data-table">
+                        <thead>
+                            <tr><th>Retailer</th><th>MRP</th><th>Selling Price</th><th>Discount</th><th>Availability</th><th>Link</th><th>Last Checked</th></tr>
+                        </thead>
+                        <tbody id="priceComparisonBody"></tbody>
+                    </table>
                 </div>
             </section>
 
@@ -195,30 +264,47 @@
                 </div>
             </section>
 
-            <!-- 4. Key Features, Highlights, Benefits & Use Cases -->
+            <!-- 4. Key Features, Brand-Claimed Features, Highlights & Package Contents -->
             <section class="surface editor-section reveal-section" data-section="features">
                 <div class="section-head">
-                    <h3>4. Key Features &amp; Highlights</h3>
+                    <h3>4. Official Features &amp; Highlights</h3>
                     <button type="button" class="btn btn-secondary btn-sm" id="addFeatureBtn">Add feature</button>
                 </div>
                 <div class="field-group">
-                    <label class="field-label">Key Features</label>
+                    <div class="field-label-row">
+                        <label class="field-label">Brand-Claimed Features</label>
+                        <span class="role-tag">Manufacturer Claim</span>
+                    </div>
+                    <div id="brandFeaturesList" class="repeatable-list"></div>
+                </div>
+                <div class="field-group">
+                    <label class="field-label">Key Verified Features</label>
                     <div id="featuresList" class="repeatable-list"></div>
                 </div>
                 <div class="grid-2">
-                    <div class="field-group" style="margin-bottom:0;">
+                    <div class="field-group">
                         <div class="field-label-row">
                             <label class="field-label">Product Highlights</label>
                             <button type="button" class="btn btn-ghost btn-sm" id="addHighlightBtn">+ Add</button>
                         </div>
                         <div id="highlightsList" class="repeatable-list"></div>
                     </div>
-                    <div class="field-group" style="margin-bottom:0;">
+                    <div class="field-group">
                         <div class="field-label-row">
                             <label class="field-label">Benefits &amp; Use Cases</label>
                             <button type="button" class="btn btn-ghost btn-sm" id="addUseCaseBtn">+ Add</button>
                         </div>
                         <div id="useCasesList" class="repeatable-list"></div>
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="field-group" style="margin-bottom:0;">
+                        <label class="field-label" for="fPackageContents">Package Contents (comma-separated)</label>
+                        <input type="text" id="fPackageContents" class="input track-edit">
+                    </div>
+                    <div class="field-group" style="margin-bottom:0;">
+                        <label class="field-label" for="fWarranty">Warranty Information</label>
+                        <input type="text" id="fWarranty" class="input track-edit">
                     </div>
                 </div>
             </section>
@@ -240,14 +326,30 @@
                     <div class="field-group"><label class="field-label" for="fShape">Shape</label><input type="text" id="fShape" class="input track-edit"></div>
                     <div class="field-group"><label class="field-label" for="fFinish">Finish</label><input type="text" id="fFinish" class="input track-edit"></div>
                 </div>
-                <div class="field-group">
-                    <label class="field-label" for="fDimensions">Dimensions (only if visible/confirmed)</label>
-                    <input type="text" id="fDimensions" class="input track-edit" placeholder="Not Available">
+                <div class="grid-2">
+                    <div class="field-group">
+                        <label class="field-label" for="fDimensions">Dimensions</label>
+                        <input type="text" id="fDimensions" class="input track-edit" placeholder="Not Available">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="fWeight">Weight</label>
+                        <input type="text" id="fWeight" class="input track-edit">
+                    </div>
                 </div>
                 <div class="field-group" style="margin-bottom:0;">
-                    <label class="field-label">Category-Specific Attributes</label>
+                    <label class="field-label">Category-Specific Technical Specifications</label>
                     <div id="specsList" class="repeatable-list"></div>
                 </div>
+            </section>
+
+            <!-- 6. Sources & Verification -->
+            <section class="surface editor-section reveal-section" data-section="sources">
+                <div class="section-head">
+                    <h3>6. Sources &amp; Verification</h3>
+                    <span class="field-hint">Official brand &amp; verified retailer references</span>
+                </div>
+                <div id="conflictsAlert" class="inline-alert error" style="display:none;"></div>
+                <div id="sourcesList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
             </section>
 
             <!-- 6. SEO Information -->

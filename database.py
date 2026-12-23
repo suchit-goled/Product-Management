@@ -151,6 +151,38 @@ def init_db():
             ("ocr_source", "TEXT"),
             ("quality_score", "REAL DEFAULT 0.0"),
             ("quality_notes", "TEXT"),
+            ("manufacturer", "TEXT"),
+            ("model_name", "TEXT"),
+            ("product_series", "TEXT"),
+            ("product_variant", "TEXT"),
+            ("storage_capacity", "TEXT"),
+            ("color_variant", "TEXT"),
+            ("sku", "TEXT"),
+            ("gtin", "TEXT"),
+            ("country_of_origin", "TEXT"),
+            ("mrp", "TEXT"),
+            ("selling_price", "TEXT"),
+            ("discount_pct", "TEXT"),
+            ("currency", "TEXT DEFAULT 'INR'"),
+            ("lowest_verified_price", "TEXT"),
+            ("seller_name", "TEXT"),
+            ("availability", "TEXT"),
+            ("pricing_source", "TEXT"),
+            ("price_last_updated", "TEXT"),
+            ("user_selling_price", "TEXT"),
+            ("brand_claimed_features", "TEXT"),
+            ("package_contents", "TEXT"),
+            ("warranty_info", "TEXT"),
+            ("weight", "TEXT"),
+            ("capacity", "TEXT"),
+            ("power_requirements", "TEXT"),
+            ("compatibility", "TEXT"),
+            ("certifications", "TEXT"),
+            ("price_comparison", "TEXT"),
+            ("sources_references", "TEXT"),
+            ("field_sources", "TEXT"),
+            ("match_confidence", "TEXT"),
+            ("is_verified_commercial", "INTEGER DEFAULT 0"),
             ("created_at", "TEXT"),
             ("updated_at", "TEXT"),
         ])
@@ -548,6 +580,13 @@ def format_product_row(row) -> dict:
     p["verified_fields"] = _parse_json_field(p.get("verified_fields"), [])
     p["suggested_fields"] = _parse_json_field(p.get("suggested_fields"), [])
     p["quality_notes"] = _parse_json_field(p.get("quality_notes"), [])
+    p["brand_claimed_features"] = _parse_json_field(p.get("brand_claimed_features"), [])
+    p["package_contents"] = _parse_json_field(p.get("package_contents"), [])
+    p["certifications"] = _parse_json_field(p.get("certifications"), [])
+    p["price_comparison"] = _parse_json_field(p.get("price_comparison"), [])
+    p["sources_references"] = _parse_json_field(p.get("sources_references"), [])
+    p["field_sources"] = _parse_json_field(p.get("field_sources"), {})
+    p["is_verified_commercial"] = bool(p.get("is_verified_commercial"))
     p["product_title"] = p.get("product_title") or p.get("product_name") or ""
     p["status"] = security_service.normalize_product_status(p.get("status"), "completed")
     p["confidence_score"] = round(float(p.get("confidence_score") or 0.0), 2)
@@ -715,8 +754,15 @@ def insert_product(data: dict, user_id: int) -> int:
                 tags, search_keywords, seo_title, seo_description, image_alt_text, url_slug,
                 image_path, image_hash, extraction_source, ai_model, user_instructions,
                 status, confidence_score, verified_fields, suggested_fields, ocr_text, ocr_source,
-                quality_score, quality_notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                quality_score, quality_notes,
+                manufacturer, model_name, product_series, product_variant, storage_capacity, color_variant,
+                sku, gtin, country_of_origin, mrp, selling_price, discount_pct, currency,
+                lowest_verified_price, seller_name, availability, pricing_source, price_last_updated,
+                user_selling_price, brand_claimed_features, package_contents, warranty_info,
+                weight, capacity, power_requirements, compatibility, certifications,
+                price_comparison, sources_references, field_sources, match_confidence, is_verified_commercial,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 int(user_id),
@@ -761,6 +807,38 @@ def insert_product(data: dict, user_id: int) -> int:
                 security_service.sanitize_text_field(data.get("ocr_source"), 60),
                 float(data.get("quality_score") or 0.0),
                 _jlist("quality_notes", 10),
+                security_service.sanitize_text_field(data.get("manufacturer"), 140),
+                security_service.sanitize_text_field(data.get("model_name"), 140),
+                security_service.sanitize_text_field(data.get("product_series"), 120),
+                security_service.sanitize_text_field(data.get("product_variant"), 140),
+                security_service.sanitize_text_field(data.get("storage_capacity"), 80),
+                security_service.sanitize_text_field(data.get("color_variant"), 80),
+                security_service.sanitize_text_field(data.get("sku"), 100),
+                security_service.sanitize_text_field(data.get("gtin"), 64),
+                security_service.sanitize_text_field(data.get("country_of_origin"), 100),
+                security_service.sanitize_text_field(data.get("mrp"), 60),
+                security_service.sanitize_text_field(data.get("selling_price"), 60),
+                security_service.sanitize_text_field(data.get("discount_pct"), 40),
+                security_service.sanitize_text_field(data.get("currency") or "INR", 16),
+                security_service.sanitize_text_field(data.get("lowest_verified_price"), 60),
+                security_service.sanitize_text_field(data.get("seller_name"), 120),
+                security_service.sanitize_text_field(data.get("availability"), 80),
+                security_service.sanitize_text_field(data.get("pricing_source"), 240),
+                security_service.sanitize_text_field(data.get("price_last_updated"), 40),
+                security_service.sanitize_text_field(data.get("user_selling_price"), 60),
+                _jlist("brand_claimed_features", 25),
+                _jlist("package_contents", 20),
+                security_service.sanitize_text_field(data.get("warranty_info"), 300),
+                security_service.sanitize_text_field(data.get("weight"), 80),
+                security_service.sanitize_text_field(data.get("capacity"), 80),
+                security_service.sanitize_text_field(data.get("power_requirements"), 120),
+                security_service.sanitize_text_field(data.get("compatibility"), 300),
+                _jlist("certifications", 15),
+                json.dumps(data.get("price_comparison") or [], ensure_ascii=False),
+                json.dumps(data.get("sources_references") or [], ensure_ascii=False),
+                json.dumps(data.get("field_sources") or {}, ensure_ascii=False),
+                security_service.sanitize_text_field(data.get("match_confidence") or "LOW", 20),
+                1 if data.get("is_verified_commercial") else 0,
                 now,
                 now,
             ),
@@ -804,6 +882,31 @@ def update_product(product_id: int, data: dict) -> bool:
         "ai_model": 80,
         "user_instructions": 1000,
         "image_hash": 128,
+        "manufacturer": 140,
+        "model_name": 140,
+        "product_series": 120,
+        "product_variant": 140,
+        "storage_capacity": 80,
+        "color_variant": 80,
+        "sku": 100,
+        "gtin": 64,
+        "country_of_origin": 100,
+        "mrp": 60,
+        "selling_price": 60,
+        "discount_pct": 40,
+        "currency": 16,
+        "lowest_verified_price": 60,
+        "seller_name": 120,
+        "availability": 80,
+        "pricing_source": 240,
+        "price_last_updated": 40,
+        "user_selling_price": 60,
+        "warranty_info": 300,
+        "weight": 80,
+        "capacity": 80,
+        "power_requirements": 120,
+        "compatibility": 300,
+        "match_confidence": 20,
     }
     for k, max_len in text_limits.items():
         if k in data:
@@ -819,7 +922,10 @@ def update_product(product_id: int, data: dict) -> bool:
     if "status" in data:
         updates["status"] = security_service.normalize_product_status(data.get("status"), existing["status"])
 
-    for list_key in ("features", "selling_points", "benefits", "use_cases", "tags", "search_keywords", "verified_fields", "suggested_fields"):
+    for list_key in (
+        "features", "selling_points", "benefits", "use_cases", "tags", "search_keywords",
+        "verified_fields", "suggested_fields", "brand_claimed_features", "package_contents", "certifications",
+    ):
         if list_key in data:
             raw = data.get(list_key) or []
             if isinstance(raw, str):
@@ -828,6 +934,13 @@ def update_product(product_id: int, data: dict) -> bool:
                 [security_service.sanitize_text_field(x, 240) for x in raw if str(x).strip()][:25],
                 ensure_ascii=False,
             )
+
+    for json_obj_key in ("price_comparison", "sources_references", "field_sources"):
+        if json_obj_key in data and isinstance(data[json_obj_key], (list, dict)):
+            updates[json_obj_key] = json.dumps(data[json_obj_key], ensure_ascii=False)
+
+    if "is_verified_commercial" in data:
+        updates["is_verified_commercial"] = 1 if data["is_verified_commercial"] else 0
 
     if "specifications" in data and isinstance(data["specifications"], dict):
         clean_specs = {

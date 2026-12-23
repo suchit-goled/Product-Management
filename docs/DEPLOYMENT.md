@@ -10,11 +10,8 @@ SECRET_KEY=replace_with_a_cryptographically_random_64_char_secret
 
 # Primary Multimodal AI & Vision OCR
 GEMINI_API_KEY=your_google_gemini_api_key
-GEMINI_DEFAULT_MODEL=gemini-4-hydrogen
+GEMINI_DEFAULT_MODEL=gemini-3.5-flash-lite
 GEMINI_TIMEOUT_SECONDS=45
-
-# Optional secondary vision/text fallback
-GROQ_API_KEY=your_groq_api_key
 
 # Optional Google Cloud Vision OCR (API key or service account JSON path)
 GOOGLE_CLOUD_VISION_API_KEY=

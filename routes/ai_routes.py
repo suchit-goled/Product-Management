@@ -1,18 +1,26 @@
 """
 AI Generation Routes:
 - Upload & validate product image
-- Generate full structured product details from uploaded image + optional instructions
+- Live 10-stage backend progress polling (/api/ai/progress/<job_id>)
+- Commercial Product Identification + Web Search + Match Confidence + Candidate Selection +
+  Verified Specification Research + Exact-Variant Price Comparison + Generic Fallback
 - Targeted section regeneration preserving manual edits
-- Duplicate-request prevention, quota enforcement, rate limiting, and generation_logs telemetry
 """
 import logging
 import os
 import time
+import uuid
 from flask import Blueprint, g, jsonify, request
 
 from config import Config
 import database
-from services import cache_service, gemini_service, groq_service, image_service, ocr_service, security_service
+from services import (
+    cache_service,
+    catalog_generation_service,
+    gemini_service,
+    image_service,
+    security_service,
+)
 from routes.helpers import json_body, login_required, rate_limit_guard, request_dedup_key
 
 logger = logging.getLogger("product_catalog.ai_routes")
@@ -34,6 +42,12 @@ def _resolve_upload_abs_path(relative_url: str) -> str:
     return ""
 
 
+@ai_bp.route("/progress/<job_id>", methods=["GET"])
+@login_required
+def get_generation_progress(job_id):
+    return jsonify({"success": True, **catalog_generation_service.get_progress(job_id)}), 200
+
+
 @ai_bp.route("/upload-image", methods=["POST"])
 @login_required
 @rate_limit_guard("upload_image", max_requests=40, window_seconds=300)
@@ -50,7 +64,6 @@ def upload_image():
     except (TypeError, ValueError):
         max_mb = 16
 
-    # Check actual stream size against configured max_upload_mb
     image_file.stream.seek(0, os.SEEK_END)
     byte_size = image_file.stream.tell()
     image_file.stream.seek(0)
@@ -70,76 +83,139 @@ def upload_image():
 
 @ai_bp.route("/generate", methods=["POST"])
 @login_required
-@rate_limit_guard("ai_generate", max_requests=20, window_seconds=300)
+@rate_limit_guard("ai_generate", max_requests=25, window_seconds=300)
 def generate_product_details():
     data, err = json_body()
     if err:
         return jsonify({"success": False, "message": err}), 400
 
     image_path = (data.get("image_path") or "").strip()
-    instructions = security_service.sanitize_text_field(data.get("instructions"), 1200)
-    settings = database.get_system_settings()
-    default_model = settings.get("default_model") or Config.GEMINI_DEFAULT_MODEL
-    selected_model = (data.get("model") or default_model).strip()
-    if selected_model not in set(Config.GEMINI_ALLOWED_MODELS) | set(groq_service.GROQ_VISION_MODELS):
-        selected_model = default_model
-
     abs_path = _resolve_upload_abs_path(image_path)
     if not abs_path:
         return jsonify({"success": False, "message": "Please upload a valid product image first."}), 400
 
-    # Enforce user generation quota
     quota_ok, quota_msg = database.check_user_generation_quota(g.current_user["id"])
     if not quota_ok:
         return jsonify({"success": False, "message": quota_msg}), 429
 
-    # Duplicate rapid-request guard (prevents double-click or page-refresh duplicate AI billing)
-    dedup_k = request_dedup_key(g.current_user["id"], "generate", f"{image_path}:{instructions}:{selected_model}")
-    if not data.get("force_regenerate"):
+    job_id = security_service.sanitize_text_field(data.get("job_id") or str(uuid.uuid4())[:12], 64)
+    hints = {
+        "brand": security_service.sanitize_text_field(data.get("brand"), 120),
+        "model_number": security_service.sanitize_text_field(data.get("model_number"), 120),
+        "barcode": security_service.sanitize_text_field(data.get("barcode"), 64),
+        "product_url": security_service.sanitize_text_field(data.get("product_url"), 400),
+        "instructions": security_service.sanitize_text_field(data.get("instructions"), 1200),
+    }
+    selected_candidate = data.get("selected_candidate")
+    research_session_id = (data.get("research_session_id") or "").strip()
+    use_generic_fallback = bool(data.get("use_generic_fallback"))
+    force_regenerate = bool(data.get("force_regenerate"))
+
+    settings = database.get_system_settings()
+    selected_model = (data.get("model") or settings.get("default_model") or Config.GEMINI_DEFAULT_MODEL).strip()
+    if selected_model not in Config.GEMINI_ALLOWED_MODELS:
+        selected_model = Config.GEMINI_DEFAULT_MODEL
+
+    dedup_k = request_dedup_key(
+        g.current_user["id"],
+        "generate_v2",
+        f"{image_path}:{hints}:{bool(selected_candidate)}:{use_generic_fallback}:{selected_model}",
+    )
+    if not force_regenerate and not selected_candidate and not use_generic_fallback:
         cached = cache_service.cache_get(dedup_k)
         if cached is not None:
             return jsonify({**cached, "cached": True}), 200
 
     t0 = time.monotonic()
     try:
-        ocr_result = ocr_service.run_ocr_pipeline(abs_path)
-        if selected_model in groq_service.GROQ_VISION_MODELS and groq_service.is_groq_configured():
-            extracted = groq_service.analyze_product_image_groq(abs_path, model_name=selected_model, ocr_result=ocr_result)
-        else:
-            extracted = gemini_service.analyze_product_image(
-                abs_path,
-                model_name=selected_model,
-                ocr_result=ocr_result,
-                instructions=instructions,
+        # Generic fallback mode explicitly requested by user
+        if use_generic_fallback:
+            catalog_generation_service.update_progress(job_id, 8, "Generating catalog content")
+            generic = catalog_generation_service.generate_generic_fallback_catalog(
+                abs_path, instructions=hints["instructions"], model_name=selected_model
             )
-            if extracted.get("extraction_source") == "offline_fallback" and groq_service.is_groq_configured():
-                extracted = groq_service.analyze_product_image_groq(
-                    abs_path, model_name=Config.GROQ_VISION_MODEL, ocr_result=ocr_result
-                )
+            generic["image_path"] = image_path
+            catalog_generation_service.update_progress(job_id, 10, "Product catalog ready", done=True)
+            duration_ms = int((time.monotonic() - t0) * 1000)
+            database.increment_user_generations(g.current_user["id"])
+            database.record_generation_log(
+                user_id=g.current_user["id"],
+                status="success",
+                ai_model=selected_model,
+                duration_ms=duration_ms,
+                image_path=image_path,
+            )
+            return jsonify({"success": True, "mode": "generic_fallback", "product": generic, "duration_ms": duration_ms}), 200
 
-        duration_ms = int(extracted.get("duration_ms") or (time.monotonic() - t0) * 1000)
-        usage = extracted.get("token_usage") or {}
-        is_fallback = extracted.get("extraction_source") == "offline_fallback"
-        used_model = extracted.get("ai_model") or selected_model
+        # Resume from cached identification/search session if user selected a candidate
+        session_ctx = cache_service.cache_get(f"rsess:{research_session_id}") if research_session_id else None
+        if not session_ctx:
+            session_ctx = catalog_generation_service.run_identification_phase(
+                abs_path, hints=hints, model_name=selected_model, job_id=job_id
+            )
+            research_session_id = uuid.uuid4().hex[:16]
+            cache_service.cache_set(f"rsess:{research_session_id}", session_ctx, ttl_seconds=600)
 
-        if is_fallback:
+        identification = session_ctx["identification"]
+        if identification.get("is_product") is False and not use_generic_fallback:
+            catalog_generation_service.update_progress(job_id, 2, "Not a product", done=True)
+            return jsonify({
+                "success": True,
+                "not_a_product": True,
+                "message": "Not a product",
+                "reason": identification.get("non_product_reason") or "The uploaded image does not appear to be a product. Please upload a photo of a product.",
+                "identification": identification,
+            }), 200
+
+        search_payload = session_ctx["search_payload"]
+        matching = session_ctx["matching"]
+        match_conf = matching.get("match_confidence", "LOW")
+        candidates = matching.get("candidates") or []
+
+        # If multiple candidates match (MEDIUM), let user pick the exact variant before researching
+        if not selected_candidate and not data.get("auto_select"):
+            if matching.get("needs_candidate_selection") and candidates:
+                catalog_generation_service.update_progress(job_id, 4, "Select matching product variant", done=True)
+                return jsonify({
+                    "success": True,
+                    "needs_candidate_selection": True,
+                    "match_confidence": match_conf,
+                    "reasoning": matching.get("reasoning", ""),
+                    "identification": identification,
+                    "candidates": candidates,
+                    "research_session_id": research_session_id,
+                }), 200
+
+        # Run Stages 5-10: Official Specs, Real-Time Prices, Features, Source Verification
+        res = catalog_generation_service.run_research_phase(
+            abs_image_path=abs_path,
+            relative_image_url=image_path,
+            identification=identification,
+            search_payload=search_payload,
+            matching=matching,
+            selected_candidate=selected_candidate,
+            hints=hints,
+            job_id=job_id,
+            force_refresh=force_regenerate,
+        )
+
+        product = res["product"]
+        duration_ms = int(res.get("duration_ms") or (time.monotonic() - t0) * 1000)
+        usage = res.get("token_usage") or {}
+        used_model = res.get("ai_model") or selected_model
+
+        if product.get("extraction_source") == "offline_fallback":
             database.record_generation_log(
                 user_id=g.current_user["id"],
                 status="failed",
                 ai_model=used_model,
                 duration_ms=duration_ms,
                 image_path=image_path,
-                error_message=extracted.get("warning") or "AI provider unavailable",
+                error_message=product.get("warning") or "AI provider unavailable",
             )
-            return jsonify({
-                "success": False,
-                "message": extracted.get("warning") or "AI generation failed. Please try again.",
-            }), 503
+            return jsonify({"success": False, "message": product.get("warning") or "AI generation failed."}), 503
 
-        extracted["image_path"] = image_path
-        extracted["ai_model"] = used_model
-        extracted["user_instructions"] = instructions
-
+        product["user_instructions"] = hints["instructions"]
         database.increment_user_generations(g.current_user["id"])
         database.record_generation_log(
             user_id=g.current_user["id"],
@@ -154,7 +230,8 @@ def generate_product_details():
 
         resp_payload = {
             "success": True,
-            "product": extracted,
+            "mode": res.get("mode", "verified_research"),
+            "product": product,
             "ai_model": used_model,
             "duration_ms": duration_ms,
             "token_usage": usage,
@@ -163,7 +240,7 @@ def generate_product_details():
         return jsonify(resp_payload), 200
     except Exception as exc:
         duration_ms = int((time.monotonic() - t0) * 1000)
-        logger.error(f"AI generation error: {exc}", exc_info=True)
+        logger.error(f"AI pipeline error: {exc}", exc_info=True)
         database.record_generation_log(
             user_id=g.current_user["id"],
             status="failed",
@@ -172,7 +249,7 @@ def generate_product_details():
             image_path=image_path,
             error_message=str(exc)[:300],
         )
-        return jsonify({"success": False, "message": "Failed to analyze product image. Please try again."}), 500
+        return jsonify({"success": False, "message": "Failed to research and generate product details. Please try again."}), 500
 
 
 @ai_bp.route("/regenerate-section", methods=["POST"])

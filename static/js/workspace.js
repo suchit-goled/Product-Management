@@ -17,6 +17,11 @@ document.addEventListener("DOMContentLoaded", () => {
         abortController: null,
         isGenerating: false,
         lastSavedSnapshot: null,
+        researchSessionId: "",
+        priceComparison: [],
+        sourcesReferences: [],
+        fieldSources: {},
+        matchConfidence: "LOW",
     };
 
     const els = {
@@ -177,65 +182,127 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // =========================================================================
-    // AI Generation & Signature Animation (Steps 1 -> 5)
+    // AI Generation & Live 10-Stage Research Animation
     // =========================================================================
-    els.generateBtn?.addEventListener("click", () => runGeneration(false));
-    els.retryGenBtn?.addEventListener("click", () => runGeneration(true));
-    els.regenerateAllBtn?.addEventListener("click", () => runGeneration(true));
+    els.generateBtn?.addEventListener("click", () => runGeneration({ forceRegenerate: false }));
+    els.retryGenBtn?.addEventListener("click", () => runGeneration({ forceRegenerate: true }));
+    els.regenerateAllBtn?.addEventListener("click", () => runGeneration({ forceRegenerate: true }));
     els.cancelGenBtn?.addEventListener("click", () => {
         if (state.abortController) state.abortController.abort();
     });
 
-    async function runGeneration(forceRegenerate = false) {
+    document.getElementById("retryWithHintsBtn")?.addEventListener("click", () => {
+        runGeneration({
+            forceRegenerate: true,
+            brand: document.getElementById("manualBrandInput")?.value.trim() || "",
+            model_number: document.getElementById("manualModelInput")?.value.trim() || "",
+            barcode: document.getElementById("manualBarcodeInput")?.value.trim() || "",
+            product_url: document.getElementById("manualUrlInput")?.value.trim() || "",
+        });
+    });
+
+    document.getElementById("uploadPackagingBtn")?.addEventListener("click", () => els.fileInput?.click());
+    document.getElementById("useGenericFallbackBtn")?.addEventListener("click", () => {
+        runGeneration({ useGenericFallback: true });
+    });
+
+    async function runGeneration(opts = {}) {
         if (!state.imagePath || state.isGenerating) return;
         state.isGenerating = true;
         state.abortController = new AbortController();
 
+        const candPanel = document.getElementById("candidateSelectionPanel");
+        if (candPanel) candPanel.style.display = "none";
+        const notProdPanel = document.getElementById("notProductPanel");
+        if (notProdPanel) notProdPanel.style.display = "none";
         els.errorBox.style.display = "none";
         els.confirmBanner.classList.remove("active");
         els.emptyState.style.display = "none";
         els.editorSections.style.display = "none";
 
-        // Step 1 & 2: Scan overlay on image + Skeleton loaders
+        const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const progressFill = document.getElementById("researchProgressFill");
+        const stageCountEl = document.getElementById("skeletonStageCount");
+
         els.scanOverlay.classList.add("active");
         els.scanStatusPill.textContent = "Analysing product image";
         els.skeleton.classList.add("active");
-        els.skeletonStatusText.textContent = "Identifying product attributes";
+        els.skeletonStatusText.textContent = "Analysing product image";
+        if (stageCountEl) stageCountEl.textContent = "Stage 1 of 10";
+        if (progressFill) progressFill.style.width = "10%";
         els.generateBtn.disabled = true;
         els.cancelGenBtn.style.display = "inline-flex";
 
-        const stepTimer = setTimeout(() => {
-            if (state.isGenerating) {
-                els.scanStatusPill.textContent = "Generating product details";
-                els.skeletonStatusText.textContent = "Generating product details";
-            }
-        }, 1800);
+        const pollTimer = setInterval(async () => {
+            if (!state.isGenerating) return;
+            try {
+                const pr = await window.App.apiFetch(`/api/ai/progress/${encodeURIComponent(jobId)}`);
+                if (pr.ok) {
+                    const pdata = await pr.json();
+                    const st = Number(pdata.stage || 1);
+                    const lbl = pdata.label || "Analysing product image";
+                    els.scanStatusPill.textContent = lbl;
+                    els.skeletonStatusText.textContent = lbl;
+                    if (stageCountEl) stageCountEl.textContent = `Stage ${st} of ${pdata.total_stages || 10}`;
+                    if (progressFill) progressFill.style.width = `${Math.min(100, st * 10)}%`;
+                }
+            } catch {}
+        }, 450);
 
         try {
+            const bodyPayload = {
+                image_path: state.imagePath,
+                job_id: jobId,
+                instructions: document.getElementById("additionalInstructions")?.value.trim() || "",
+                force_regenerate: Boolean(opts.forceRegenerate),
+                brand: opts.brand || document.getElementById("manualBrandInput")?.value.trim() || "",
+                model_number: opts.model_number || document.getElementById("manualModelInput")?.value.trim() || "",
+                barcode: opts.barcode || document.getElementById("manualBarcodeInput")?.value.trim() || "",
+                product_url: opts.product_url || document.getElementById("manualUrlInput")?.value.trim() || "",
+                selected_candidate: opts.selectedCandidate || null,
+                research_session_id: opts.selectedCandidate ? state.researchSessionId : "",
+                use_generic_fallback: Boolean(opts.useGenericFallback),
+            };
+
             const res = await window.App.apiFetch("/api/ai/generate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 signal: state.abortController.signal,
-                body: JSON.stringify({
-                    image_path: state.imagePath,
-                    instructions: document.getElementById("additionalInstructions")?.value.trim() || "",
-                    force_regenerate: Boolean(forceRegenerate),
-                }),
+                body: JSON.stringify(bodyPayload),
             });
             const data = await res.json();
-            clearTimeout(stepTimer);
+            clearInterval(pollTimer);
 
             if (!res.ok || !data.success) {
                 throw new Error(data.message || "AI generation failed.");
+            }
+
+            if (data.not_a_product) {
+                els.skeleton.classList.remove("active");
+                const npPanel = document.getElementById("notProductPanel");
+                const npReason = document.getElementById("notProductReason");
+                if (npReason) npReason.textContent = data.reason || "The uploaded image does not appear to be a product. Please upload a photo of a product.";
+                if (npPanel) npPanel.style.display = "block";
+                enableEditorActions(false);
+                return;
+            }
+
+            if (data.needs_candidate_selection || data.needs_manual_recovery) {
+                state.researchSessionId = data.research_session_id || "";
+                renderCandidatePanel(data);
+                return;
             }
 
             pushUndoSnapshot();
             populateEditorFields(data.product);
             revealSectionsSequentially();
             els.confirmBanner.classList.add("active");
+            if (data.product?.fallback_notice) {
+                window.App.showToast(data.product.fallback_notice, "info");
+            }
             enableEditorActions(true);
         } catch (err) {
-            clearTimeout(stepTimer);
+            clearInterval(pollTimer);
             els.skeleton.classList.remove("active");
             if (err.name === "AbortError") {
                 window.App.showToast("Generation cancelled", "info");
@@ -252,6 +319,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
         } finally {
+            clearInterval(pollTimer);
             state.isGenerating = false;
             state.abortController = null;
             els.scanOverlay.classList.remove("active");
@@ -260,6 +328,71 @@ document.addEventListener("DOMContentLoaded", () => {
             els.cancelGenBtn.style.display = "none";
         }
     }
+
+    function renderCandidatePanel(data) {
+        els.skeleton.classList.remove("active");
+        const panel = document.getElementById("candidateSelectionPanel");
+        const titleEl = document.getElementById("candidatePanelTitle");
+        const subEl = document.getElementById("candidatePanelSubtitle");
+        const badgeEl = document.getElementById("candidateMatchBadge");
+        const listEl = document.getElementById("candidateCardsList");
+        if (!panel || !listEl) return;
+
+        const conf = data.match_confidence || "LOW";
+        if (badgeEl) badgeEl.textContent = `${conf} CONFIDENCE`;
+        if (titleEl) titleEl.textContent = data.needs_candidate_selection ? "Select Exact Matching Product" : "Confirm Product Identity";
+        if (subEl) subEl.textContent = data.reasoning || "Select a matching product variant below or enter details manually.";
+
+        const cands = data.candidates || [];
+        listEl.innerHTML = cands.length ? cands.map((c, idx) => `
+            <div class="candidate-row">
+                <div>
+                    <div style="font-weight:600;font-size:13.5px;">${window.App.escapeHtml(c.brand || "")} ${window.App.escapeHtml(c.product_name || "")}</div>
+                    <div style="font-size:12px;color:var(--text-secondary);">
+                        ${c.model_number ? `Model: ${window.App.escapeHtml(c.model_number)} &bull; ` : ""}
+                        ${c.variant ? `Variant: ${window.App.escapeHtml(c.variant)} &bull; ` : ""}
+                        Price: ${window.App.escapeHtml(c.price || "Price unavailable")} &bull;
+                        Source: ${window.App.escapeHtml(c.source_website || "Web")}
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="status-badge">${window.App.escapeHtml(c.match_confidence || "MEDIUM")}</span>
+                    <button type="button" class="btn btn-primary btn-sm select-cand-btn" data-idx="${idx}">Select Product</button>
+                </div>
+            </div>
+        `).join("") : `<div class="field-hint">No exact commercial matches were confirmed automatically. Enter brand/model/URL below or generate a generic catalog.</div>`;
+
+        listEl.querySelectorAll(".select-cand-btn").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const idx = parseInt(btn.getAttribute("data-idx"), 10);
+                if (cands[idx]) {
+                    runGeneration({ selectedCandidate: cands[idx] });
+                }
+            });
+        });
+
+        const ident = data.identification || {};
+        if (ident.brand_name && ident.brand_name !== "Unspecified") {
+            const bInp = document.getElementById("manualBrandInput");
+            if (bInp && !bInp.value) bInp.value = ident.brand_name;
+        }
+        if (ident.model_number) {
+            const mInp = document.getElementById("manualModelInput");
+            if (mInp && !mInp.value) mInp.value = ident.model_number;
+        }
+        if (ident.barcode_gtin) {
+            const bcInp = document.getElementById("manualBarcodeInput");
+            if (bcInp && !bcInp.value) bcInp.value = ident.barcode_gtin;
+        }
+
+        panel.style.display = "block";
+    }
+
+    document.getElementById("uploadProductPhotoBtn")?.addEventListener("click", () => {
+        const npPanel = document.getElementById("notProductPanel");
+        if (npPanel) npPanel.style.display = "none";
+        els.fileInput.click();
+    });
 
     function revealSectionsSequentially() {
         els.skeleton.classList.remove("active");
@@ -349,31 +482,107 @@ document.addEventListener("DOMContentLoaded", () => {
     // Populate, Collect, Undo & Copy
     // =========================================================================
     function populateEditorFields(p) {
-        document.getElementById("fProductName").value = p.product_name || "";
-        document.getElementById("fProductTitle").value = p.product_title || p.product_name || "";
-        document.getElementById("fCategory").value = p.category || "";
-        document.getElementById("fSubcategory").value = p.subcategory || "";
-        document.getElementById("fProductType").value = p.product_type || "";
-        document.getElementById("fBrand").value = p.brand || "";
-        document.getElementById("fModel").value = p.model || "";
-        document.getElementById("fPrice").value = p.price || "";
-        document.getElementById("fDimensions").value = p.dimensions || "";
-        document.getElementById("fShortDesc").value = p.short_description || "";
-        document.getElementById("fDescription").value = p.description || "";
-        document.getElementById("fColor").value = p.color || "";
-        document.getElementById("fMaterial").value = p.material || "";
-        document.getElementById("fPattern").value = p.pattern || "";
-        document.getElementById("fStyle").value = p.style || "";
-        document.getElementById("fShape").value = p.shape || "";
-        document.getElementById("fFinish").value = p.finish || "";
-        document.getElementById("fSeoTitle").value = p.seo_title || "";
-        document.getElementById("fUrlSlug").value = p.url_slug || "";
-        document.getElementById("fSeoDesc").value = p.seo_description || "";
-        document.getElementById("fImageAlt").value = p.image_alt_text || "";
-        document.getElementById("fSearchKeywords").value = (p.search_keywords || []).join(", ");
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
+        setVal("fProductName", p.product_name);
+        setVal("fProductTitle", p.product_title || p.product_name);
+        setVal("fCategory", p.category);
+        setVal("fSubcategory", p.subcategory);
+        setVal("fProductType", p.product_type);
+        setVal("fBrand", p.brand);
+        setVal("fManufacturer", p.manufacturer);
+        setVal("fProductSeries", p.product_series);
+        setVal("fModelName", p.model_name);
+        setVal("fModel", p.model || p.model_number);
+        setVal("fGtin", p.gtin);
+        setVal("fVariant", p.product_variant);
+        setVal("fStorage", p.storage_capacity);
+        setVal("fCountry", p.country_of_origin);
+        setVal("fPrice", p.selling_price || p.price);
+        setVal("fMrp", p.mrp || "Price unavailable");
+        setVal("fSellingPrice", p.selling_price || p.price || "Price unavailable");
+        setVal("fLowestPrice", p.lowest_verified_price || p.selling_price || "Price unavailable");
+        setVal("fDiscountPct", p.discount_pct);
+        setVal("fAvailability", p.availability);
+        setVal("fUserSellingPrice", p.user_selling_price);
+        setVal("fDimensions", p.dimensions);
+        setVal("fWeight", p.weight);
+        setVal("fPackageContents", (p.package_contents || []).join(", "));
+        setVal("fWarranty", p.warranty_info);
+        setVal("fShortDesc", p.short_description);
+        setVal("fDescription", p.description);
+        setVal("fColor", p.color || p.color_variant);
+        setVal("fMaterial", p.material);
+        setVal("fPattern", p.pattern);
+        setVal("fStyle", p.style);
+        setVal("fShape", p.shape);
+        setVal("fFinish", p.finish);
+        setVal("fSeoTitle", p.seo_title);
+        setVal("fUrlSlug", p.url_slug);
+        setVal("fSeoDesc", p.seo_description);
+        setVal("fImageAlt", p.image_alt_text);
+        setVal("fSearchKeywords", (p.search_keywords || []).join(", "));
+
+        const confBadge = document.getElementById("matchConfidenceBadge");
+        state.matchConfidence = p.match_confidence || "LOW";
+        if (confBadge) {
+            confBadge.textContent = `${state.matchConfidence} MATCH`;
+            confBadge.className = `status-badge ${state.matchConfidence === "HIGH" ? "completed" : ""}`;
+        }
+
+        const priceUpd = document.getElementById("priceUpdatedLabel");
+        if (priceUpd) priceUpd.textContent = p.price_last_updated ? `Checked ${p.price_last_updated}` : "";
+
+        state.priceComparison = Array.isArray(p.price_comparison) ? p.price_comparison : [];
+        const pcWrap = document.getElementById("priceComparisonWrap");
+        const pcBody = document.getElementById("priceComparisonBody");
+        if (pcWrap && pcBody) {
+            if (state.priceComparison.length) {
+                pcWrap.style.display = "block";
+                pcBody.innerHTML = state.priceComparison.map(r => `
+                    <tr>
+                        <td><b>${window.App.escapeHtml(r.retailer || "")}</b></td>
+                        <td>${window.App.escapeHtml(r.mrp || "Unavailable")}</td>
+                        <td><b>${window.App.escapeHtml(r.selling_price || "Price unavailable")}</b></td>
+                        <td>${window.App.escapeHtml(r.discount || "—")}</td>
+                        <td>${window.App.escapeHtml(r.availability || "—")}</td>
+                        <td>${r.product_link ? `<a href="${window.App.escapeHtml(r.product_link)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);">Open</a>` : "—"}</td>
+                        <td>${window.App.escapeHtml(r.last_checked || "")}</td>
+                    </tr>
+                `).join("");
+            } else {
+                pcWrap.style.display = "none";
+                pcBody.innerHTML = "";
+            }
+        }
+
+        state.sourcesReferences = Array.isArray(p.sources_references) ? p.sources_references : [];
+        state.fieldSources = p.field_sources || {};
+        const srcBox = document.getElementById("sourcesList");
+        if (srcBox) {
+            srcBox.innerHTML = state.sourcesReferences.length ? state.sourcesReferences.map(s => `
+                <div class="source-row">
+                    <div>
+                        <a href="${window.App.escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" style="font-weight:500;color:var(--accent);">${window.App.escapeHtml(s.title || s.url)}</a>
+                        <div style="font-size:11.5px;color:var(--text-secondary);">${window.App.escapeHtml(s.url)}</div>
+                    </div>
+                    <span class="status-badge">${window.App.escapeHtml(s.source_type || "Reference")}</span>
+                </div>
+            `).join("") : `<span class="field-hint">No external sources verified (generic visual mode).</span>`;
+        }
+        const confBox = document.getElementById("conflictsAlert");
+        if (confBox) {
+            const conflicts = p.conflicts_detected || [];
+            if (conflicts.length) {
+                confBox.textContent = `Source specification notes: ${conflicts.join(" | ")}`;
+                confBox.style.display = "block";
+            } else {
+                confBox.style.display = "none";
+            }
+        }
 
         state.tags = Array.isArray(p.tags) ? [...p.tags] : [];
         renderTags();
+        renderSimpleList("brandFeaturesList", p.brand_claimed_features || [], "Official brand-claimed feature...");
         renderSimpleList("featuresList", p.features || [], "Feature...");
         renderSimpleList("highlightsList", p.selling_points || [], "Highlight...");
         renderSimpleList("useCasesList", [...(p.benefits || []), ...(p.use_cases || [])], "Benefit or use case...");
@@ -382,6 +591,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function collectProductPayload(status = "completed") {
         const getList = (id) => [...document.querySelectorAll(`#${id} input`)].map(i => i.value.trim()).filter(Boolean);
+        const getVal = (id) => document.getElementById(id)?.value.trim() || "";
         const specs = {};
         document.querySelectorAll("#specsList .repeatable-row").forEach(row => {
             const k = row.querySelector(".spec-k")?.value.trim();
@@ -391,34 +601,55 @@ document.addEventListener("DOMContentLoaded", () => {
         const useCasesCombined = getList("useCasesList");
 
         return {
-            product_name: document.getElementById("fProductName").value.trim(),
-            product_title: document.getElementById("fProductTitle").value.trim(),
-            category: document.getElementById("fCategory").value.trim() || "General",
-            subcategory: document.getElementById("fSubcategory").value.trim(),
-            product_type: document.getElementById("fProductType").value.trim(),
-            brand: document.getElementById("fBrand").value.trim() || "Unspecified",
-            model: document.getElementById("fModel").value.trim() || null,
-            price: document.getElementById("fPrice").value.trim() || "Not Available",
-            dimensions: document.getElementById("fDimensions").value.trim() || "Not Available",
-            short_description: document.getElementById("fShortDesc").value.trim(),
-            description: document.getElementById("fDescription").value.trim(),
+            product_name: getVal("fProductName"),
+            product_title: getVal("fProductTitle"),
+            category: getVal("fCategory") || "General",
+            subcategory: getVal("fSubcategory"),
+            product_type: getVal("fProductType"),
+            brand: getVal("fBrand") || "Unspecified",
+            manufacturer: getVal("fManufacturer"),
+            product_series: getVal("fProductSeries"),
+            model_name: getVal("fModelName"),
+            model: getVal("fModel") || null,
+            gtin: getVal("fGtin"),
+            product_variant: getVal("fVariant"),
+            storage_capacity: getVal("fStorage"),
+            country_of_origin: getVal("fCountry"),
+            price: getVal("fUserSellingPrice") || getVal("fSellingPrice") || getVal("fPrice") || "Price unavailable",
+            mrp: getVal("fMrp") || "Price unavailable",
+            selling_price: getVal("fSellingPrice") || "Price unavailable",
+            lowest_verified_price: getVal("fLowestPrice") || "Price unavailable",
+            discount_pct: getVal("fDiscountPct"),
+            availability: getVal("fAvailability"),
+            user_selling_price: getVal("fUserSellingPrice"),
+            dimensions: getVal("fDimensions") || "Not Available",
+            weight: getVal("fWeight"),
+            package_contents: getVal("fPackageContents").split(",").map(s => s.trim()).filter(Boolean),
+            warranty_info: getVal("fWarranty"),
+            short_description: getVal("fShortDesc"),
+            description: getVal("fDescription"),
+            brand_claimed_features: getList("brandFeaturesList"),
             features: getList("featuresList"),
             selling_points: getList("highlightsList"),
             use_cases: useCasesCombined,
             benefits: [],
-            color: document.getElementById("fColor").value.trim(),
-            material: document.getElementById("fMaterial").value.trim(),
-            pattern: document.getElementById("fPattern").value.trim(),
-            style: document.getElementById("fStyle").value.trim(),
-            shape: document.getElementById("fShape").value.trim(),
-            finish: document.getElementById("fFinish").value.trim(),
+            color: getVal("fColor"),
+            material: getVal("fMaterial"),
+            pattern: getVal("fPattern"),
+            style: getVal("fStyle"),
+            shape: getVal("fShape"),
+            finish: getVal("fFinish"),
             specifications: specs,
-            seo_title: document.getElementById("fSeoTitle").value.trim(),
-            url_slug: document.getElementById("fUrlSlug").value.trim(),
-            seo_description: document.getElementById("fSeoDesc").value.trim(),
-            image_alt_text: document.getElementById("fImageAlt").value.trim(),
+            seo_title: getVal("fSeoTitle"),
+            url_slug: getVal("fUrlSlug"),
+            seo_description: getVal("fSeoDesc"),
+            image_alt_text: getVal("fImageAlt"),
             tags: [...state.tags],
-            search_keywords: document.getElementById("fSearchKeywords").value.split(",").map(s => s.trim()).filter(Boolean),
+            search_keywords: getVal("fSearchKeywords").split(",").map(s => s.trim()).filter(Boolean),
+            price_comparison: state.priceComparison,
+            sources_references: state.sourcesReferences,
+            field_sources: state.fieldSources,
+            match_confidence: state.matchConfidence,
             image_path: state.imagePath,
             status,
         };

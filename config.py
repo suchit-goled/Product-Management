@@ -160,12 +160,12 @@ class Config:
 
     # AI & OCR Integration (Strictly server-side environment variables; never exposed to frontend)
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_DEFAULT_MODEL = os.getenv("GEMINI_DEFAULT_MODEL", "gemini-4-hydrogen").strip()
+    GEMINI_DEFAULT_MODEL = os.getenv("GEMINI_DEFAULT_MODEL", "gemini-3.5-flash-lite").strip()
     GEMINI_ALLOWED_MODELS = (
-        "gemini-4-hydrogen",
-        "gemini-4-argon",
-        "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-4-hydrogen",
+        "gemini-4-carbon",
     )
     GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "45"))
     GOOGLE_CLOUD_VISION_API_KEY = (
@@ -174,9 +174,13 @@ class Config:
     GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     VISION_OCR_TIMEOUT_SECONDS = int(os.getenv("VISION_OCR_TIMEOUT_SECONDS", "15"))
 
-    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
-    GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
-    GROQ_TEXT_MODEL = os.getenv("GROQ_TEXT_MODEL", "llama-3.3-70b-versatile").strip()
+    # Optional External Web / Product Search APIs (Gemini native google_search works out-of-the-box)
+    TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
+    BRAVE_SEARCH_API_KEY = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
+    SERPAPI_API_KEY = os.getenv("SERPAPI_API_KEY", "").strip()
+    SEARCH_TIMEOUT_SECONDS = int(os.getenv("SEARCH_TIMEOUT_SECONDS", "15"))
+    SPEC_CACHE_TTL_SECONDS = int(os.getenv("SPEC_CACHE_TTL_SECONDS", "86400"))
+    PRICE_CACHE_TTL_SECONDS = int(os.getenv("PRICE_CACHE_TTL_SECONDS", "1800"))
 
     # Database, Storage & Logging
     DATABASE = _resolve_database_path()

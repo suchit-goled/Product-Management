@@ -1,6 +1,6 @@
 /**
  * Product Catalog - Role-Gated Administrator Console Module (Served ONLY to verified Admin sessions)
- * Privacy-safe operational telemetry and server-side snapshot triggers.
+ * Privacy-safe operational telemetry, user governance, audit activity, and server-side snapshots.
  * Strictly zero API keys, zero raw credentials, zero PII, and zero DB downloads shipped to frontend.
  */
 
@@ -11,12 +11,40 @@ document.addEventListener("DOMContentLoaded", () => {
 function bindAdminControls() {
     const createBackupBtn = document.getElementById("createBackupBtn");
     if (createBackupBtn) createBackupBtn.addEventListener("click", triggerCreateBackup);
+
+    const refreshBtn = document.getElementById("refreshAdminPanelBtn");
+    if (refreshBtn) {
+        refreshBtn.addEventListener("click", () => {
+            window.refreshAdminPanel();
+            if (typeof window.showToast === "function") {
+                window.showToast("Diagnostics & audit logs refreshed", "info");
+            }
+        });
+    }
+
+    document.addEventListener("change", (e) => {
+        const sel = e.target.closest("[data-admin-user-role]");
+        if (sel) {
+            const uid = parseInt(sel.getAttribute("data-admin-user-role"), 10);
+            updateAdminUserAccess(uid, { role: sel.value });
+        }
+    });
+
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-admin-toggle-user]");
+        if (btn) {
+            const uid = parseInt(btn.getAttribute("data-admin-toggle-user"), 10);
+            const nextState = btn.getAttribute("data-next-active") === "true";
+            updateAdminUserAccess(uid, { is_active: nextState });
+        }
+    });
 }
 
 window.refreshAdminPanel = function () {
     loadAdminDiagnostics();
     loadBackupsList();
     loadAdminOutboxAndInquiries();
+    loadAdminUsersAndActivity();
 };
 
 async function loadAdminDiagnostics() {
@@ -26,25 +54,34 @@ async function loadAdminDiagnostics() {
         if (!res.ok) return;
         const h = await res.json();
         if (display) {
-            const groqOk = Boolean(h.groq?.configured);
             const geminiOk = Boolean(h.gemini?.configured);
+            const groqOk = Boolean(h.groq?.configured);
+            const cvOk = Boolean(h.ocr?.opencv_enabled);
+            const visionOk = Boolean(h.ocr?.google_vision_configured);
             const badges = [
+                geminiOk
+                    ? `<span style="color:#059669;font-weight:600;">✓ Gemini AI: Server-Configured (${window.escapeHtml(h.gemini?.model || "")})</span>`
+                    : `<span style="color:#d97706;font-weight:600;">⚠️ Gemini AI: Set GEMINI_API_KEY in server .env</span>`,
                 groqOk
                     ? `<span style="color:#059669;font-weight:600;">✓ Groq AI: Server-Configured</span>`
-                    : `<span style="color:#d97706;font-weight:600;">⚠️ Groq AI: Set GROQ_API_KEY in server .env</span>`,
-                geminiOk
-                    ? `<span style="color:#059669;font-weight:600;">✓ Gemini AI: Server-Configured</span>`
-                    : `<span style="color:#64748b;font-weight:500;">• Gemini AI: Fallback Inactive</span>`
+                    : `<span style="color:#64748b;font-weight:500;">• Groq AI: Optional Fallback Unconfigured</span>`,
+                cvOk
+                    ? `<span style="color:#059669;font-weight:600;">✓ OpenCV Quality &amp; OCR Preprocessing: Active</span>`
+                    : `<span style="color:#64748b;">• OpenCV: Fallback Mode</span>`,
+                visionOk
+                    ? `<span style="color:#059669;font-weight:600;">✓ Google Cloud Vision OCR: Server-Configured</span>`
+                    : `<span style="color:#64748b;">• Google Cloud Vision OCR: Multimodal Vision OCR Active</span>`
             ];
             display.innerHTML = `<div style="display:flex;flex-direction:column;gap:0.25rem;">${badges.join("")}</div>`;
         }
         const queueBox = document.getElementById("adminQueueMetricsBox");
         if (queueBox && h.queue) {
             queueBox.innerHTML = `
-                <span class="spec-chip"><b>DB Mode:</b> ${window.escapeHtml(h.database?.mode)}</span>
+                <span class="spec-chip"><b>DB:</b> ${window.escapeHtml(h.database?.mode)} (${window.escapeHtml(h.database?.size_formatted || "")})</span>
                 <span class="spec-chip"><b>Cache:</b> Active (${Number(h.cache?.catalog_ttl_seconds) || 0}s TTL)</span>
                 <span class="spec-chip"><b>Queue Pending:</b> ${Number(h.queue.pending) || 0}</span>
                 <span class="spec-chip"><b>Emails Dispatched:</b> ${Number(h.queue.outbox_total) || 0}</span>
+                <span class="spec-chip"><b>Snapshots:</b> ${Number(h.backups?.count) || 0}</span>
             `;
         }
     } catch (err) {
@@ -93,6 +130,64 @@ async function triggerCreateBackup() {
         }
     } catch (err) {
         window.showToast("Backup error", "error");
+    }
+}
+
+async function loadAdminUsersAndActivity() {
+    const usersEl = document.getElementById("adminUsersList");
+    const actEl = document.getElementById("adminActivityList");
+    try {
+        const [uRes, aRes] = await Promise.all([
+            window.secureFetch("/gw/admin/users"),
+            window.secureFetch("/gw/admin/activity")
+        ]);
+
+        if (usersEl && uRes.ok) {
+            const users = await uRes.json();
+            usersEl.innerHTML = users.length
+                ? users.map(u => `
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.45rem 0;border-bottom:1px solid #e2e8f0;font-size:0.82rem;flex-wrap:wrap;">
+                        <div>
+                            <b>${window.escapeHtml(u.username)}</b> <span style="color:#64748b;">(${window.escapeHtml(u.email_masked)})</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.35rem;">
+                            <select class="filter-select" style="padding:0.2rem 0.4rem;font-size:0.78rem;" data-admin-user-role="${u.id}">
+                                <option value="viewer" ${u.role === "viewer" ? "selected" : ""}>viewer</option>
+                                <option value="editor" ${u.role === "editor" ? "selected" : ""}>editor</option>
+                                <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+                            </select>
+                            <button type="button" class="btn btn-secondary btn-sm" data-admin-toggle-user="${u.id}" data-next-active="${!u.is_active}">
+                                ${u.is_active ? "Active" : "Suspended"}
+                            </button>
+                        </div>
+                    </div>
+                `).join("")
+                : `<span class="muted-subtitle">No accounts registered.</span>`;
+        }
+
+        if (actEl && aRes.ok) {
+            const logs = (await aRes.json()).slice(0, 12);
+            actEl.innerHTML = logs.length
+                ? logs.map(l => `<div style="padding:0.4rem 0;border-bottom:1px solid #e2e8f0;font-size:0.8rem;"><b>${window.escapeHtml(l.action)}</b> #${l.product_id} by ${window.escapeHtml(l.actor)} — ${window.escapeHtml(l.summary)} <span style="color:#64748b;">(${window.escapeHtml(l.created_at)})</span></div>`).join("")
+                : `<span class="muted-subtitle">No catalog edits recorded yet.</span>`;
+        }
+    } catch (err) {
+        console.debug("Admin users/activity load skip:", err);
+    }
+}
+
+async function updateAdminUserAccess(userId, payload) {
+    try {
+        const res = await window.secureFetch(`/gw/admin/users/${userId}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        window.showToast(data.message || "Updated", res.ok && data.success ? "success" : "error");
+        loadAdminUsersAndActivity();
+    } catch (err) {
+        window.showToast("Failed to update user permissions", "error");
     }
 }
 

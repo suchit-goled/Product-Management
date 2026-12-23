@@ -158,17 +158,33 @@ class Config:
         "True" if IS_SERVERLESS else "False"
     ).lower() in ("true", "1", "yes")
 
-    # AI Integration (Strictly server-side environment variables; never exposed to frontend)
+    # AI & OCR Integration (Strictly server-side environment variables; never exposed to frontend)
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_DEFAULT_MODEL = os.getenv("GEMINI_DEFAULT_MODEL", "gemini-4-hydrogen").strip()
+    GEMINI_ALLOWED_MODELS = (
+        "gemini-4-hydrogen",
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+    )
+    GEMINI_TIMEOUT_SECONDS = int(os.getenv("GEMINI_TIMEOUT_SECONDS", "45"))
+    GOOGLE_CLOUD_VISION_API_KEY = (
+        os.getenv("GOOGLE_CLOUD_VISION_API_KEY") or os.getenv("GOOGLE_VISION_API_KEY") or ""
+    ).strip()
+    GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    VISION_OCR_TIMEOUT_SECONDS = int(os.getenv("VISION_OCR_TIMEOUT_SECONDS", "15"))
+
     GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
     GROQ_VISION_MODEL = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
     GROQ_TEXT_MODEL = os.getenv("GROQ_TEXT_MODEL", "llama-3.3-70b-versatile").strip()
 
-    # Database & Storage
+    # Database, Storage & Logging
     DATABASE = _resolve_database_path()
     BUNDLED_UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
     UPLOAD_FOLDER = _resolve_writable_dir("UPLOAD_FOLDER", os.path.join("static", "uploads"), "catalog_uploads")
     BACKUP_FOLDER = _resolve_writable_dir("BACKUP_FOLDER", "backups", "catalog_backups")
+    LOG_DIR = _resolve_writable_dir("LOG_DIR", "logs", "catalog_logs")
+    MAX_BACKUP_RETENTION = int(os.getenv("MAX_BACKUP_RETENTION", "15"))
     BASE_DIR = BASE_DIR
 
     # Cache & Rate Limiting
@@ -196,4 +212,4 @@ class Config:
 
     # Application Branding
     APP_NAME = "Product Catalog"
-    APP_VERSION = "2.3.0"
+    APP_VERSION = "2.4.0"

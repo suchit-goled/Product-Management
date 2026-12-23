@@ -264,3 +264,20 @@ def sanitize_text_field(val, max_len: int = 500) -> str:
         return ""
     cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(val)).strip()
     return cleaned[:max_len]
+
+
+def sanitize_hex_color(val: str, default: str = "#1e3a8a") -> str:
+    """Validates CSS 6-digit hex color safely to prevent injection in PDF/CSS branding."""
+    if not val:
+        return default
+    raw = str(val).strip()
+    if re.match(r"^#[0-9a-fA-F]{6}$", raw):
+        return raw.lower()
+    return default
+
+
+def normalize_product_status(status: str, default: str = "active") -> str:
+    """Enforces allowed product lifecycle statuses."""
+    allowed = {"active", "draft", "archived"}
+    clean = (status or "").strip().lower()
+    return clean if clean in allowed else default

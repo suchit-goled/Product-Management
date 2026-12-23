@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
-    <title>Product Catalog</title>
+    <title>{{ branding.company_name if branding else 'Product Catalog' }}</title>
 
-    <meta name="description" content="Product Catalog is an intelligent multimodal catalog platform delivering rich specifications, commercial licensing, and multi-channel catalog exports.">
+    <meta name="description" content="Product Catalog is an intelligent multimodal catalog platform delivering structured specifications, OCR verification, commercial licensing, and multi-channel exports.">
     <meta name="author" content="Product Catalog">
-    <meta name="theme-color" content="#2563eb">
+    <meta name="theme-color" content="{{ branding.secondary_color if branding else '#2563eb' }}">
 
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563eb'/><text x='50%' y='68%' font-size='60' font-weight='800' fill='white' text-anchor='middle' font-family='sans-serif'>P</text></svg>">
@@ -27,14 +27,18 @@
                 </button>
 
                 <div class="brand-wrapper" title="Product Catalog Workspace" data-tab="catalogExplorer">
+                    {% if branding and branding.logo_path %}
+                    <img src="{{ branding.logo_path }}" alt="Company Logo" class="brand-logo-img">
+                    {% else %}
                     <div class="brand-icon">P</div>
+                    {% endif %}
                     <div class="brand-text">
-                        <span class="brand-name">Product Catalog</span>
-                        <span class="brand-tagline">Enterprise Directory</span>
+                        <span class="brand-name">{{ branding.company_name if branding else 'Product Catalog' }}</span>
+                        <span class="brand-tagline">{{ branding.company_tagline if branding else 'Enterprise Directory' }}</span>
                     </div>
                 </div>
 
-                <!-- Role-Aware Desktop Navigation (No internal APIs exposed) -->
+                <!-- Role-Aware Desktop Navigation -->
                 <ul class="nav-links">
                     <li><a class="nav-link active" href="#catalogExplorer" data-tab="catalogExplorer">Catalog Explorer</a></li>
                     {% if current_user and current_user.role in ('admin', 'editor') %}
@@ -59,16 +63,16 @@
 
                     <div id="authHeaderContainer">
                         {% if current_user %}
-                        <div style="display:flex;align-items:center;gap:0.4rem;">
+                        <div class="auth-user-row">
                             <div class="user-account-badge" title="Signed in as {{ current_user.username }}">
                                 <div class="user-avatar-circle">{{ current_user.username[0].upper() }}</div>
-                                <span class="user-name-label" style="font-weight:600;">{{ current_user.username }}</span>
+                                <span class="user-name-label">{{ current_user.username }}</span>
                                 <span class="role-pill {{ current_user.role }}">{{ current_user.role }}</span>
                             </div>
                             <button type="button" class="btn btn-secondary btn-sm desktop-only-btn" data-action="logout">Sign Out</button>
                         </div>
                         {% else %}
-                        <div style="display:flex;gap:0.4rem;">
+                        <div class="auth-guest-row">
                             <button type="button" class="btn btn-secondary btn-sm" data-action="open-auth" data-mode="login">Sign In</button>
                             <button type="button" class="btn btn-primary btn-sm desktop-only-btn" data-action="open-auth" data-mode="register">Register</button>
                         </div>
@@ -84,10 +88,14 @@
     <aside class="mobile-nav-drawer" id="mobileNavDrawer" aria-label="Mobile Navigation">
         <div class="mobile-drawer-header">
             <div class="brand-wrapper" data-tab="catalogExplorer">
+                {% if branding and branding.logo_path %}
+                <img src="{{ branding.logo_path }}" alt="Company Logo" class="brand-logo-img">
+                {% else %}
                 <div class="brand-icon">P</div>
+                {% endif %}
                 <div class="brand-text">
-                    <span class="brand-name">Product Catalog</span>
-                    <span class="brand-tagline">Enterprise Directory</span>
+                    <span class="brand-name">{{ branding.company_name if branding else 'Product Catalog' }}</span>
+                    <span class="brand-tagline">{{ branding.company_tagline if branding else 'Enterprise Directory' }}</span>
                 </div>
             </div>
             <button type="button" class="modal-close-btn" id="mobileDrawerCloseBtn" aria-label="Close Menu">&times;</button>
@@ -108,20 +116,20 @@
             {% endif %}
         </ul>
 
-        <div style="margin-top:auto;padding-top:1.5rem;border-top:1px solid var(--border-color);">
+        <div class="mobile-drawer-footer">
             {% if current_user %}
-            <div style="font-size:0.88rem;margin-bottom:0.75rem;">
+            <div class="mobile-user-summary">
                 Signed in as <b>{{ current_user.username }}</b>
                 <span class="role-pill {{ current_user.role }}">{{ current_user.role }}</span>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" style="width:100%;" data-action="logout">Sign Out</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-block" data-action="logout">Sign Out</button>
             {% else %}
-            <div style="display:flex;gap:0.5rem;">
-                <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" data-action="open-auth" data-mode="login">Sign In</button>
-                <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-action="open-auth" data-mode="register">Register</button>
+            <div class="mobile-auth-btns">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="open-auth" data-mode="login">Sign In</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="open-auth" data-mode="register">Register</button>
             </div>
             {% endif %}
-            <div style="margin-top:1rem;font-size:0.8rem;color:var(--text-muted);display:flex;align-items:center;gap:0.4rem;">
+            <div class="mobile-ssl-note">
                 <span>🔒</span> 256-Bit SSL/TLS Connection
             </div>
         </div>
@@ -138,7 +146,7 @@
                 <div>
                     <b>Email Verification Pending:</b> Please confirm the 6-digit verification code dispatched to your registered email address.
                 </div>
-                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <div class="banner-actions">
                     <button type="button" class="btn btn-primary btn-sm" data-action="verify-email-modal">Enter Code</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-action="resend-verification">Resend Email</button>
                 </div>
@@ -151,12 +159,20 @@
                     <div class="metric-icon-box blue">📦</div>
                     <div class="metric-data">
                         <span class="metric-value" id="statTotalProducts">{{ stats.total_products }}</span>
-                        <span class="metric-label">Catalog Products</span>
+                        <span class="metric-label">Active SKUs</span>
                     </div>
                 </div>
 
                 <div class="metric-card">
-                    <div class="metric-icon-box green">🏷️</div>
+                    <div class="metric-icon-box green">✓</div>
+                    <div class="metric-data">
+                        <span class="metric-value" id="statVerifiedCount">{{ stats.verified_count }}</span>
+                        <span class="metric-label">Verified Listings</span>
+                    </div>
+                </div>
+
+                <div class="metric-card">
+                    <div class="metric-icon-box amber">🏷️</div>
                     <div class="metric-data">
                         <span class="metric-value" id="statTotalBrands">{{ stats.total_brands }}</span>
                         <span class="metric-label">Active Brands</span>
@@ -164,38 +180,48 @@
                 </div>
 
                 <div class="metric-card">
-                    <div class="metric-icon-box amber">📑</div>
+                    <div class="metric-icon-box purple">📑</div>
                     <div class="metric-data">
                         <span class="metric-value" id="statTotalCategories">{{ stats.total_categories }}</span>
                         <span class="metric-label">Categories</span>
                     </div>
                 </div>
 
+                {% if current_user and current_user.role in ('admin', 'editor') %}
                 <div class="metric-card">
-                    <div class="metric-icon-box purple">✨</div>
+                    <div class="metric-icon-box slate">📝</div>
                     <div class="metric-data">
-                        <span class="metric-value" id="statExportReady">{{ stats.export_ready_count }}</span>
-                        <span class="metric-label">Export Ready</span>
+                        <span class="metric-value" id="statDraftReviewCount">{{ stats.draft_count + stats.needs_review_count }}</span>
+                        <span class="metric-label">Drafts / Review</span>
                     </div>
                 </div>
+                {% endif %}
             </div>
 
             <!-- ================================================================
-                 SECTION 1: CATALOG EXPLORER (PUBLIC READ-ONLY / AUTHORIZED ACTIONS)
+                 SECTION 1: CATALOG EXPLORER
                  ================================================================ -->
             <section class="content-section active" id="catalogExplorer">
                 <div class="section-header-row">
                     <div class="section-title-group">
                         <h2>Product Catalog Directory</h2>
-                        <p>Browse verified catalog products, technical specifications, and downloadable PDFs</p>
+                        <p>Browse structured product specifications, confidence-verified metadata, and downloadable catalog sheets</p>
                     </div>
-                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                    <div class="header-cta-group">
+                        {% if current_user and current_user.role in ('admin', 'editor') %}
+                        <button type="button" class="btn btn-secondary btn-sm" id="openTaxonomyManagerBtn">
+                            🏷️ Categories &amp; Brands
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="openManualCreateBtn">
+                            + New Product
+                        </button>
+                        {% endif %}
                         <a href="/export/pdf" class="btn btn-secondary btn-sm" download>
-                            📥 Download Catalog PDF
+                            📥 Download PDF
                         </a>
                         {% if current_user and current_user.role in ('admin', 'editor') %}
                         <button type="button" class="btn btn-primary btn-sm" data-tab="aiStudio">
-                            ✨ Add Product (AI Studio)
+                            ✨ Add via AI Studio
                         </button>
                         {% else %}
                         <button type="button" class="btn btn-primary btn-sm" data-tab="catalogStudioGate">
@@ -205,13 +231,27 @@
                     </div>
                 </div>
 
+                <!-- Category Distribution Strip -->
+                <div id="categoryDistributionStrip" class="category-strip-card" style="display:none;"></div>
+
+                {% if current_user and current_user.role in ('admin', 'editor') %}
+                <!-- Staff Status Filter Tabs -->
+                <div class="status-pills-row" id="staffStatusTabs">
+                    <button type="button" class="status-pill active" data-status-filter="all">All Records</button>
+                    <button type="button" class="status-pill" data-status-filter="active">Published Active</button>
+                    <button type="button" class="status-pill" data-status-filter="draft">Drafts</button>
+                    <button type="button" class="status-pill" data-status-filter="needs_review">Needs Verification</button>
+                    <button type="button" class="status-pill" data-status-filter="archived">Archived</button>
+                </div>
+                {% endif %}
+
                 <div class="catalog-toolbar">
                     <div class="toolbar-filters">
                         <div class="search-input-wrapper">
                             <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                             </svg>
-                            <input type="text" id="catalogSearchInput" class="search-input" placeholder="Search by name, brand, category, tags...">
+                            <input type="text" id="catalogSearchInput" class="search-input" placeholder="Search name, brand, model, specs, tags...">
                         </div>
 
                         <select id="categoryFilter" class="filter-select" aria-label="Filter by Category">
@@ -224,10 +264,17 @@
 
                         <select id="catalogSortSelect" class="filter-select" aria-label="Sort Catalog">
                             <option value="newest">Newest First</option>
-                            <option value="name_asc">Name (A-Z)</option>
-                            <option value="name_desc">Name (Z-A)</option>
+                            <option value="name_asc">Name (A–Z)</option>
+                            <option value="name_desc">Name (Z–A)</option>
                             <option value="price_asc">Price (Low to High)</option>
                             <option value="price_desc">Price (High to Low)</option>
+                            <option value="confidence_desc">Highest Confidence</option>
+                        </select>
+
+                        <select id="pageSizeSelect" class="filter-select filter-select-compact" aria-label="Items Per Page">
+                            <option value="12">12 / page</option>
+                            <option value="24">24 / page</option>
+                            <option value="48">48 / page</option>
                         </select>
                     </div>
 
@@ -244,6 +291,39 @@
                     </div>
                 </div>
 
+                {% if current_user and current_user.role in ('admin', 'editor') %}
+                <!-- Bulk Operations Action Bar -->
+                <div id="bulkActionsBar" class="bulk-actions-bar" style="display:none;">
+                    <div class="bulk-bar-left">
+                        <label class="bulk-check-label">
+                            <input type="checkbox" id="selectAllPageCheckbox">
+                            <span>Select Page</span>
+                        </label>
+                        <span id="bulkSelectedCountBadge" class="badge badge-ai">0 selected</span>
+                    </div>
+                    <div class="bulk-bar-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="set_status" data-bulk-value="active">Publish</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="set_status" data-bulk-value="draft">Draft</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="verify">✓ Verify</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="unverify">Mark Review</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="set_category">Set Category</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="set_brand">Set Brand</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="set_status" data-bulk-value="archived">Archive</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="export_pdf">PDF</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bulk-action="export_xlsx">Excel</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-bulk-action="delete">Delete</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="clearSelectionBtn">Clear</button>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Loading Skeleton State -->
+                <div id="catalogLoadingSkeleton" class="products-grid" style="display:none;">
+                    <div class="skeleton-card"></div>
+                    <div class="skeleton-card"></div>
+                    <div class="skeleton-card"></div>
+                </div>
+
                 <div id="productsGrid" class="products-grid"></div>
                 <div id="productsTableWrapper" style="display:none;"></div>
 
@@ -251,6 +331,13 @@
                     <div class="empty-state-icon">🔍</div>
                     <h3>No Catalog Products Found</h3>
                     <p>No products match your current search or filter criteria.</p>
+                    <button type="button" id="resetCatalogFiltersBtn" class="btn btn-secondary btn-sm">Reset Filters</button>
+                </div>
+
+                <!-- Pagination Bar -->
+                <div id="catalogPaginationBar" class="pagination-bar" style="display:none;">
+                    <div id="paginationSummaryText" class="pagination-summary"></div>
+                    <div id="paginationButtons" class="pagination-buttons"></div>
                 </div>
             </section>
 
@@ -262,23 +349,24 @@
                 <div class="section-header-row">
                     <div class="section-title-group">
                         <h2>Product Catalog AI Studio</h2>
-                        <p>Authorized Workspace — Generate structured product catalog records via Groq AI from product photos or text briefs</p>
+                        <p>OpenCV quality enhancement, OCR label extraction, and multimodal AI synthesis with anti-hallucination verification</p>
                     </div>
                 </div>
 
                 <div class="workflow-stepper">
-                    <div class="step-item active" id="step1Indicator"><div class="step-circle">1</div><span>Input Media / Prompt</span></div>
+                    <div class="step-item active" id="step1Indicator"><div class="step-circle">1</div><span>Input Media / Brief</span></div>
                     <div class="step-divider"></div>
-                    <div class="step-item" id="step2Indicator"><div class="step-circle">2</div><span>Configure &amp; Generate</span></div>
+                    <div class="step-item" id="step2Indicator"><div class="step-circle">2</div><span>OpenCV, OCR &amp; AI</span></div>
                     <div class="step-divider"></div>
-                    <div class="step-item" id="step3Indicator"><div class="step-circle">3</div><span>Review &amp; Refine</span></div>
+                    <div class="step-item" id="step3Indicator"><div class="step-circle">3</div><span>Verify &amp; Refine</span></div>
                     <div class="step-divider"></div>
                     <div class="step-item" id="step4Indicator"><div class="step-circle">4</div><span>Published</span></div>
                 </div>
 
-                <div id="generatorModeSwitch" style="display:flex;gap:0.65rem;margin-bottom:1.25rem;flex-wrap:wrap;">
-                    <button type="button" id="modeImageBtn" class="btn btn-primary btn-sm">📸 Generate from Product Image</button>
-                    <button type="button" id="modePromptBtn" class="btn btn-secondary btn-sm">✍️ Generate from Text Prompt</button>
+                <div id="generatorModeSwitch" class="studio-mode-switch">
+                    <button type="button" id="modeImageBtn" class="btn btn-primary btn-sm">📸 Extract from Product Image</button>
+                    <button type="button" id="modePromptBtn" class="btn btn-secondary btn-sm">✍️ Draft from Text Brief</button>
+                    <button type="button" id="modeBatchBtn" class="btn btn-secondary btn-sm">🗂️ Batch Image Queue</button>
                 </div>
 
                 <div id="imageGeneratorPane">
@@ -288,7 +376,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
                         </svg>
                         <h3 class="dropzone-title">Drag &amp; Drop Product Image Here</h3>
-                        <p class="dropzone-subtitle">PNG, JPG, JPEG, or WEBP up to 16MB. EXIF metadata is stripped automatically before AI analysis.</p>
+                        <p class="dropzone-subtitle">PNG, JPG, JPEG, or WEBP up to 16MB. EXIF metadata is stripped and OpenCV contrast enhancement runs automatically before OCR + AI extraction.</p>
                         <button type="button" class="btn btn-secondary">Browse From Device</button>
                     </div>
 
@@ -301,23 +389,25 @@
                                 <div class="preview-filename" id="previewFilename">filename.jpg</div>
                                 <div class="preview-meta-chips">
                                     <span class="spec-chip" id="previewFilesize">0 KB</span>
-                                    <span class="spec-chip">EXIF Sanitization Enabled</span>
+                                    <span class="spec-chip">EXIF Scrub + OpenCV + OCR</span>
                                 </div>
 
-                                <div style="margin-top:1rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;">
-                                    <div class="form-group" style="margin-bottom:0;flex:1;min-width:200px;">
-                                        <label for="aiModelSelect" style="font-size:0.8rem;">AI Vision Engine (Server-Keyed):</label>
+                                <div class="studio-model-row">
+                                    <div class="form-group studio-model-field">
+                                        <label for="aiModelSelect">Multimodal Vision Engine (Server-Keyed):</label>
                                         <select id="aiModelSelect" class="form-control">
-                                            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Groq Llama 4 Scout Vision (Recommended)</option>
-                                            <option value="qwen/qwen3.8-27b">Groq Qwen 3.8 Vision</option>
+                                            <option value="gemini-4-hydrogen">Google Gemini 4 Hydrogen (Recommended)</option>
+                                            <option value="gemini-4-argon">Google Gemini 4 Argon</option>
                                             <option value="gemini-3.8-flash">Google Gemini 3.8 Flash</option>
-                                            <option value="gemini-3.6-flash">Google Gemini 3.6 Flash</option>
+                                            <option value="gemini-3.5-flash-lite">Google Gemini 3.5 Flash-Lite</option>
+                                            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Groq Llama 4 Scout Vision</option>
+                                            <option value="qwen/qwen3.8-27b">Groq Qwen 3.8 Vision</option>
                                         </select>
                                     </div>
                                 </div>
 
-                                <div style="margin-top:1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap;">
-                                    <button type="button" id="startAiAnalysisBtn" class="btn btn-primary">✨ Generate Catalog Draft</button>
+                                <div class="studio-action-row">
+                                    <button type="button" id="startAiAnalysisBtn" class="btn btn-primary">✨ Extract Product Catalog Draft</button>
                                     <button type="button" id="clearSelectedImageBtn" class="btn btn-secondary">Replace Image</button>
                                 </div>
                             </div>
@@ -325,9 +415,9 @@
                     </div>
                 </div>
 
-                <div id="promptGeneratorPane" class="table-card" style="display:none;padding:1.75rem;margin-bottom:1.5rem;">
-                    <h3 style="font-size:1.15rem;font-weight:700;margin-bottom:0.4rem;">Generate Catalog Record from Product Brief</h3>
-                    <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:1.25rem;">Describe a product, paste raw specifications, or enter SKU notes — Groq generates structured features, specs table, selling points, and SEO fields.</p>
+                <div id="promptGeneratorPane" class="table-card studio-brief-card" style="display:none;">
+                    <h3>Draft Catalog Record from Product Brief</h3>
+                    <p class="muted-subtitle">Enter product details, packaging notes, or raw technical specs. The AI engine structures grounded attributes without fabricating unstated claims.</p>
 
                     <div class="form-group">
                         <label for="promptCatalogInput">Product Brief / Description / Specs *</label>
@@ -351,62 +441,110 @@
                             <input type="text" id="promptPriceInput" class="form-control" placeholder="e.g., ₹29,990">
                         </div>
                         <div class="form-group">
-                            <label for="promptModelSelect">Groq / AI Generator Engine (Server-Keyed)</label>
+                            <label for="promptModelSelect">AI Engine (Server-Keyed)</label>
                             <select id="promptModelSelect" class="form-control">
-                                <option value="llama-3.3-70b-versatile">Groq Llama 3.3 70B Versatile (Recommended)</option>
-                                <option value="meta-llama/llama-4-scout-17b-16e-instruct">Groq Llama 4 Scout 17B</option>
-                                <option value="qwen/qwen3.8-27b">Groq Qwen 3.8 27B</option>
+                                <option value="gemini-4-hydrogen">Google Gemini 4 Hydrogen (Recommended)</option>
+                                <option value="gemini-4-argon">Google Gemini 4 Argon</option>
                                 <option value="gemini-3.8-flash">Google Gemini 3.8 Flash</option>
+                                <option value="llama-3.3-70b-versatile">Groq Llama 3.3 70B Versatile</option>
+                                <option value="meta-llama/llama-4-scout-17b-16e-instruct">Groq Llama 4 Scout 17B</option>
                             </select>
                         </div>
                     </div>
 
-                    <button type="button" id="generateFromPromptBtn" class="btn btn-primary btn-lg" style="margin-top:0.5rem;">
-                        ✨ Generate Catalog Entry
+                    <button type="button" id="generateFromPromptBtn" class="btn btn-primary btn-lg">
+                        ✨ Synthesize Catalog Entry
                     </button>
+                </div>
+
+                <div id="batchGeneratorPane" class="table-card studio-brief-card" style="display:none;">
+                    <h3>Batch Image Ingestion Queue</h3>
+                    <p class="muted-subtitle">Select up to 10 product photos to run OpenCV enhancement, OCR extraction, and structured AI cataloging asynchronously in the background worker queue.</p>
+
+                    <div class="form-grid-2" style="margin-top:1rem;">
+                        <div class="form-group">
+                            <label for="batchImagesInput">Select Product Photos (PNG, JPG, WEBP — max 10)</label>
+                            <input type="file" id="batchImagesInput" class="form-control" accept="image/png, image/jpeg, image/jpg, image/webp" multiple>
+                        </div>
+                        <div class="form-group">
+                            <label for="batchModelSelect">Extraction Engine</label>
+                            <select id="batchModelSelect" class="form-control">
+                                <option value="gemini-4-hydrogen">Google Gemini 4 Hydrogen (Recommended)</option>
+                                <option value="gemini-4-argon">Google Gemini 4 Argon</option>
+                                <option value="gemini-3.8-flash">Google Gemini 3.8 Flash</option>
+                                <option value="gemini-3.5-flash-lite">Google Gemini 3.5 Flash-Lite</option>
+                                <option value="meta-llama/llama-4-scout-17b-16e-instruct">Groq Llama 4 Scout Vision</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="studio-action-row" style="margin-top:0.5rem;">
+                        <button type="button" id="startBatchUploadBtn" class="btn btn-primary">🚀 Queue Batch Extraction</button>
+                    </div>
+                    <div id="batchJobsStatusList" class="batch-jobs-list" style="display:none;"></div>
                 </div>
 
                 <div id="aiProgressCard" class="ai-progress-card">
                     <div class="ai-spinner"></div>
-                    <h3 style="font-size:1.2rem;font-weight:700;color:#0f172a;">Generating Structured Catalog Draft</h3>
+                    <h3>Analyzing Media &amp; Structuring Catalog Data</h3>
                     <div class="progress-bar-bg"><div id="aiProgressBarFill" class="progress-bar-fill"></div></div>
-                    <p id="aiProgressStatus" style="font-size:0.88rem;color:#64748b;">Running server-side AI extraction...</p>
+                    <p id="aiProgressStatus">Running OpenCV enhancement, OCR extraction, and structured schema validation...</p>
                 </div>
 
                 <div id="reviewWorkspace" class="review-workspace">
                     <div class="review-media-panel">
-                        <h4 style="font-size:0.95rem;font-weight:700;color:#0f172a;margin-bottom:0.75rem;">Source Media</h4>
+                        <h4>Source Media &amp; Verification Diagnostics</h4>
                         <img id="reviewLargeImage" class="review-large-img" src="" alt="Source Image">
-                        <div id="reviewMediaMeta" style="font-size:0.8rem;color:#64748b;line-height:1.5;background:#f8fafc;padding:0.6rem;border-radius:6px;border:1px solid #e2e8f0;"></div>
+                        <div id="reviewMediaMeta" class="diagnostics-panel-box"></div>
+                        <div id="reviewConfidenceBox" class="diagnostics-panel-box" style="margin-top:0.75rem;"></div>
+                        <div id="reviewDuplicateAlert" class="duplicate-alert-box" style="display:none;"></div>
+                        <div id="reviewOcrBox" class="ocr-evidence-box" style="display:none;">
+                            <div class="ocr-box-title">Detected Label / OCR Evidence</div>
+                            <pre id="reviewOcrText" class="ocr-pre"></pre>
+                        </div>
                     </div>
 
                     <div class="review-form-panel">
-                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;border-bottom:1px solid #e2e8f0;padding-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
+                        <div class="review-header-bar">
                             <div>
-                                <h3 style="font-size:1.3rem;font-weight:800;color:#0f172a;">Review &amp; Publish Product</h3>
-                                <p style="font-size:0.85rem;color:#64748b;">Verify specifications before committing to authoritative database.</p>
+                                <h3>Review, Verify &amp; Publish Product</h3>
+                                <p>Fields highlighted as suggested should be checked against source packaging before verification.</p>
                             </div>
-                            <div style="display:flex;gap:0.5rem;">
+                            <div class="review-top-actions">
                                 <button type="button" id="discardDraftTopBtn" class="btn btn-secondary btn-sm">Discard</button>
-                                <button type="button" id="saveDraftTopBtn" class="btn btn-success btn-sm">Save to Catalog</button>
+                                <button type="button" id="saveDraftAsDraftBtn" class="btn btn-secondary btn-sm">Save Draft</button>
+                                <button type="button" id="saveDraftTopBtn" class="btn btn-success btn-sm">Publish Active</button>
                             </div>
                         </div>
 
                         <fieldset class="form-fieldset">
-                            <legend class="form-fieldset-legend">1. Product Identity</legend>
+                            <legend class="form-fieldset-legend">1. Product Identity &amp; Status <span id="identityConfidenceTag" class="badge badge-ai"></span></legend>
                             <div class="form-group">
                                 <label for="reviewProductName">Product Title *</label>
                                 <input type="text" id="reviewProductName" class="form-control">
                             </div>
                             <div class="form-grid-2">
                                 <div class="form-group"><label for="reviewBrand">Brand</label><input type="text" id="reviewBrand" class="form-control"></div>
-                                <div class="form-group"><label for="reviewModel">Model</label><input type="text" id="reviewModel" class="form-control"></div>
+                                <div class="form-group"><label for="reviewModel">Model / SKU</label><input type="text" id="reviewModel" class="form-control"></div>
                             </div>
                             <div class="form-grid-2">
                                 <div class="form-group"><label for="reviewCategory">Category</label><input type="text" id="reviewCategory" class="form-control"></div>
                                 <div class="form-group"><label for="reviewPrice">Price</label><input type="text" id="reviewPrice" class="form-control"></div>
                             </div>
-                            <div class="form-group"><label for="reviewDimensions">Dimensions</label><input type="text" id="reviewDimensions" class="form-control"></div>
+                            <div class="form-grid-2">
+                                <div class="form-group"><label for="reviewDimensions">Dimensions</label><input type="text" id="reviewDimensions" class="form-control"></div>
+                                <div class="form-group">
+                                    <label for="reviewStatusSelect">Catalog Lifecycle Status</label>
+                                    <select id="reviewStatusSelect" class="form-control">
+                                        <option value="active">Active (Published)</option>
+                                        <option value="draft">Draft (Internal Only)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label class="verify-checkbox-row">
+                                <input type="checkbox" id="reviewIsVerifiedCheck">
+                                <span><b>Mark as Manually Verified</b> — I have reviewed all extracted specs and pricing against source evidence.</span>
+                            </label>
                         </fieldset>
 
                         <fieldset class="form-fieldset">
@@ -416,7 +554,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                            <div class="fieldset-row-head">
                                 <legend class="form-fieldset-legend" style="margin-bottom:0;">3. Key Features</legend>
                                 <button type="button" id="addFeatureRowBtn" class="btn btn-secondary btn-sm">+ Add Feature</button>
                             </div>
@@ -424,7 +562,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                            <div class="fieldset-row-head">
                                 <legend class="form-fieldset-legend" style="margin-bottom:0;">4. Technical Specifications</legend>
                                 <button type="button" id="addSpecRowBtn" class="btn btn-secondary btn-sm">+ Add Spec</button>
                             </div>
@@ -432,7 +570,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+                            <div class="fieldset-row-head">
                                 <legend class="form-fieldset-legend" style="margin-bottom:0;">5. Selling Points</legend>
                                 <button type="button" id="addUspRowBtn" class="btn btn-secondary btn-sm">+ Add Highlight</button>
                             </div>
@@ -448,9 +586,9 @@
                             </div>
                         </fieldset>
 
-                        <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.5rem;flex-wrap:wrap;">
+                        <div class="review-bottom-actions">
                             <button type="button" id="discardDraftBottomBtn" class="btn btn-secondary">Discard Draft</button>
-                            <button type="button" id="saveDraftBottomBtn" class="btn btn-success btn-lg">✓ Commit to Catalog</button>
+                            <button type="button" id="saveDraftBottomBtn" class="btn btn-success btn-lg">✓ Save to Catalog</button>
                         </div>
                     </div>
                 </div>
@@ -463,7 +601,7 @@
                 <div class="section-header-row">
                     <div class="section-title-group">
                         <h2>Product Catalog AI Studio</h2>
-                        <p>Powered by server-side Groq Vision &amp; LLMs — extract specs from product images or generate entries from product briefs</p>
+                        <p>Powered by OpenCV image enhancement, OCR text verification, and server-side Gemini &amp; Groq AI</p>
                     </div>
                 </div>
                 <div class="role-locked-box">
@@ -478,7 +616,7 @@
             {% endif %}
 
             <!-- ================================================================
-                 SECTION 3: COMMERCIAL CHECKOUT (AUTHENTICATED, SERVER-PRICED)
+                 SECTION 3: COMMERCIAL CHECKOUT
                  ================================================================ -->
             <section class="content-section" id="checkoutSection">
                 <div class="section-header-row">
@@ -583,12 +721,15 @@
                             <select id="checkoutProductSelect" class="form-control"></select>
                         </div>
 
-                        <div id="checkoutProductThumbnailBox" style="aspect-ratio:4/3;background:#0f172a;border-radius:8px;border:1px solid var(--border-color);overflow:hidden;margin-bottom:1rem;"></div>
+                        <div id="checkoutProductThumbnailBox" class="checkout-thumb-box"></div>
 
                         <div class="summary-row"><span>Catalog Item:</span><span id="summaryProductName" style="font-weight:600;">—</span></div>
                         <div class="summary-row"><span>Subtotal:</span><span id="summaryBasePrice">—</span></div>
                         <div class="summary-row"><span>Applicable GST (18%):</span><span id="summaryTaxAmount">—</span></div>
                         <div class="summary-row total"><span>Total Payable:</span><span id="summaryTotalAmount" style="color:var(--success);">—</span></div>
+                        <button type="button" id="checkoutRequestQuoteBtn" class="btn btn-secondary btn-sm btn-block" style="display:none;margin-top:0.85rem;">
+                            💬 Request Custom Quote via Support
+                        </button>
                         <div style="margin-top:1rem;font-size:0.78rem;color:var(--text-muted);display:flex;align-items:center;gap:0.4rem;">
                             <span>🔒</span> Server-side Decimal pricing &amp; instant queued email receipt.
                         </div>
@@ -682,56 +823,191 @@
             </section>
 
             <!-- ================================================================
-                 SECTION 5: EXPORT CENTER
+                 SECTION 5: EXPORT CENTER & BRANDING STUDIO
                  ================================================================ -->
             <section class="content-section" id="exportCenter">
                 <div class="section-header-row">
                     <div class="section-title-group">
                         <h2>Catalog Export Center</h2>
-                        <p>Download typeset PDF catalogs, RFC 4180 formula-safe CSV spreadsheets, or JSON feeds</p>
+                        <p>Build branded multi-category PDF catalogs, styled Excel workbooks, formula-safe CSVs, and JSON feeds</p>
                     </div>
                 </div>
 
-                <div class="export-cards-grid">
-                    <div class="export-box">
+                <!-- Interactive Catalog Export Builder -->
+                <div class="table-card export-builder-card">
+                    <div class="export-builder-header">
                         <div>
-                            <div class="export-box-header">
-                                <div class="export-icon-box" style="background:#fee2e2;color:#dc2626;">📄</div>
-                                <div>
-                                    <h3>Comprehensive Catalog PDF</h3>
-                                    <p>Typeset multi-page product book with cover index, verified product artwork, and spec tables.</p>
-                                </div>
-                            </div>
+                            <h3>Custom Catalog Builder</h3>
+                            <p class="muted-subtitle">Configure template layout, paper format, and category/brand scope before exporting.</p>
                         </div>
-                        <a href="/export/pdf" class="btn btn-primary" download>Download Full PDF Catalog</a>
+                        <span class="badge badge-ai" id="exportBuilderScopeBadge">All Active SKUs</span>
                     </div>
 
-                    <div class="export-box">
-                        <div>
-                            <div class="export-box-header">
-                                <div class="export-icon-box" style="background:#dcfce7;color:#16a34a;">📊</div>
-                                <div>
-                                    <h3>Excel &amp; CSV Spreadsheet</h3>
-                                    <p>UTF-8 with BOM CSV sanitized against Excel formula injection for instant storefront imports.</p>
-                                </div>
-                            </div>
+                    <div class="form-grid-4">
+                        <div class="form-group">
+                            <label for="exportTemplateSelect">PDF Layout Template</label>
+                            {% set def_tpl = branding.default_pdf_template if branding and branding.default_pdf_template else 'executive' %}
+                            <select id="exportTemplateSelect" class="form-control" data-default-template="{{ def_tpl }}">
+                                <option value="executive" {{ 'selected' if def_tpl == 'executive' else '' }}>Executive Showcase</option>
+                                <option value="technical" {{ 'selected' if def_tpl == 'technical' else '' }}>Technical Datasheet</option>
+                                <option value="compact" {{ 'selected' if def_tpl == 'compact' else '' }}>Compact Directory</option>
+                            </select>
                         </div>
-                        <a href="/export/csv" class="btn btn-success" download>Download CSV Spreadsheet</a>
+                        <div class="form-group">
+                            <label for="exportPaperSelect">Page Size</label>
+                            <select id="exportPaperSelect" class="form-control">
+                                <option value="letter">US Letter (8.5 × 11 in)</option>
+                                <option value="a4">ISO A4 (210 × 297 mm)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="exportCategorySelect">Category Filter</label>
+                            <select id="exportCategorySelect" class="form-control">
+                                <option value="all">All Categories</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="exportBrandSelect">Brand Filter</label>
+                            <select id="exportBrandSelect" class="form-control">
+                                <option value="all">All Brands</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="export-box">
-                        <div>
-                            <div class="export-box-header">
-                                <div class="export-icon-box" style="background:#e0f2fe;color:#0284c7;">⚙️</div>
-                                <div>
-                                    <h3>Structured JSON Feed</h3>
-                                    <p>Clean structured product feed with typed features, specifications, and SEO fields.</p>
+                    {% if current_user and current_user.role in ('admin', 'editor') %}
+                    <div class="form-grid-2" style="margin-bottom:0.25rem;">
+                        <div class="form-group">
+                            <label for="exportStatusSelect">Lifecycle Status Scope (Staff)</label>
+                            <select id="exportStatusSelect" class="form-control">
+                                <option value="active">Published Active Only</option>
+                                <option value="all">All Records (Active + Draft + Archived)</option>
+                                <option value="draft">Drafts Only</option>
+                                <option value="archived">Archived Only</option>
+                            </select>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <label class="verify-checkbox-row" style="margin-bottom:1.25rem;">
+                        <input type="checkbox" id="exportGroupCategoryCheck" checked>
+                        <span>Group multi-product PDF catalog cleanly by category section dividers</span>
+                    </label>
+
+                    <div class="export-cards-grid">
+                        <div class="export-box">
+                            <div>
+                                <div class="export-box-header">
+                                    <div class="export-icon-box" style="background:#fee2e2;color:#dc2626;">📄</div>
+                                    <div>
+                                        <h3>Branded Catalog PDF</h3>
+                                        <p>Typeset cover page, index summary, category headers, crisp framed artwork, and spec tables.</p>
+                                    </div>
                                 </div>
                             </div>
+                            <a id="downloadFilteredPdfBtn" href="/export/pdf" class="btn btn-primary" download>Download PDF Catalog</a>
                         </div>
-                        <a href="/export/json" class="btn btn-secondary" download>Download JSON Feed</a>
+
+                        <div class="export-box">
+                            <div>
+                                <div class="export-box-header">
+                                    <div class="export-icon-box" style="background:#dcfce7;color:#16a34a;">📊</div>
+                                    <div>
+                                        <h3>Excel (.xlsx) Workbook</h3>
+                                        <p>Multi-sheet styled Excel workbook with Catalog Summary metrics, frozen headers, and auto-filters.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <a id="downloadFilteredXlsxBtn" href="/export/xlsx" class="btn btn-success" download>Download Excel (.xlsx)</a>
+                        </div>
+
+                        <div class="export-box">
+                            <div>
+                                <div class="export-box-header">
+                                    <div class="export-icon-box" style="background:#fef3c7;color:#b45309;">📑</div>
+                                    <div>
+                                        <h3>UTF-8 CSV Spreadsheet</h3>
+                                        <p>RFC 4180 CSV with UTF-8 BOM and spreadsheet formula-injection protection.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <a id="downloadFilteredCsvBtn" href="/export/csv" class="btn btn-secondary" download>Download CSV</a>
+                        </div>
+
+                        <div class="export-box">
+                            <div>
+                                <div class="export-box-header">
+                                    <div class="export-icon-box" style="background:#e0f2fe;color:#0284c7;">⚙️</div>
+                                    <div>
+                                        <h3>Structured JSON Feed</h3>
+                                        <p>Clean nested product feed with typed features, specs, confidence scores, and SEO fields.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <a id="downloadFilteredJsonBtn" href="/export/json" class="btn btn-secondary" download>Download JSON Feed</a>
+                        </div>
                     </div>
                 </div>
+
+                {% if current_user and current_user.role in ('admin', 'editor') %}
+                <!-- Company Branding & Logo Configurator (Staff Only) -->
+                <div class="table-card export-builder-card" id="brandingConfigCard" style="margin-top:1.75rem;">
+                    <h3 style="margin-bottom:0.35rem;">Company Branding &amp; Logo Configuration</h3>
+                    <p class="muted-subtitle" style="margin-bottom:1.25rem;">Customize company header, tagline, accent colors, footer note, and logo displayed in PDF &amp; Excel exports.</p>
+
+                    <form id="brandingConfigForm">
+                        <div class="form-grid-2">
+                            <div class="form-group">
+                                <label for="brandCompanyName">Company / Catalog Title</label>
+                                <input type="text" id="brandCompanyName" class="form-control" value="{{ branding.company_name if branding else 'Product Catalog' }}">
+                            </div>
+                            <div class="form-group">
+                                <label for="brandCompanyTagline">Subtitle / Tagline</label>
+                                <input type="text" id="brandCompanyTagline" class="form-control" value="{{ branding.company_tagline if branding else '' }}">
+                            </div>
+                        </div>
+
+                        <div class="form-grid-4">
+                            <div class="form-group">
+                                <label for="brandPrimaryColor">Primary Color</label>
+                                <input type="color" id="brandPrimaryColor" class="form-control color-picker-input" value="{{ branding.brand_color if branding else '#1e3a8a' }}">
+                            </div>
+                            <div class="form-group">
+                                <label for="brandSecondaryColor">Accent Color</label>
+                                <input type="color" id="brandSecondaryColor" class="form-control color-picker-input" value="{{ branding.secondary_color if branding else '#2563eb' }}">
+                            </div>
+                            <div class="form-group">
+                                <label for="brandDefaultTemplate">Default PDF Template</label>
+                                {% set b_tpl = branding.default_pdf_template if branding and branding.default_pdf_template else 'executive' %}
+                                <select id="brandDefaultTemplate" class="form-control">
+                                    <option value="executive" {{ 'selected' if b_tpl == 'executive' else '' }}>Executive Showcase</option>
+                                    <option value="technical" {{ 'selected' if b_tpl == 'technical' else '' }}>Technical Datasheet</option>
+                                    <option value="compact" {{ 'selected' if b_tpl == 'compact' else '' }}>Compact Directory</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="brandContactLine">Footer Contact Info</label>
+                                <input type="text" id="brandContactLine" class="form-control" placeholder="sales@company.com" value="{{ branding.contact_line if branding else '' }}">
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="brandFooterText">PDF Footer Legal / Verification Note</label>
+                            <input type="text" id="brandFooterText" class="form-control" value="{{ branding.footer_text if branding else '' }}">
+                        </div>
+
+                        <div class="branding-actions-row">
+                            <div class="branding-logo-upload">
+                                <img id="brandLogoPreviewImg" src="{{ branding.logo_path if branding and branding.logo_path else '' }}" alt="Company Logo Preview" class="brand-logo-preview" style="display:{{ 'block' if branding and branding.logo_path else 'none' }};">
+                                <input type="file" id="brandLogoFileInput" class="file-hidden-input" accept="image/png, image/jpeg, image/webp">
+                                <button type="button" id="uploadBrandLogoBtn" class="btn btn-secondary btn-sm">🖼️ Upload Company Logo</button>
+                                <button type="button" id="removeBrandLogoBtn" class="btn btn-secondary btn-sm" style="display:{{ 'inline-flex' if branding and branding.logo_path else 'none' }};">Remove Logo</button>
+                                <span id="brandLogoStatusLabel" class="muted-subtitle">{{ 'Custom logo active' if branding and branding.logo_path else 'No custom logo uploaded' }}</span>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">Save Branding Settings</button>
+                        </div>
+                    </form>
+                </div>
+                {% endif %}
             </section>
 
             {% if current_user and current_user.role == 'admin' %}
@@ -742,7 +1018,10 @@
                 <div class="section-header-row">
                     <div class="section-title-group">
                         <h2>Administrator Console &amp; Operational Health</h2>
-                        <p>Privacy-safe operational telemetry &amp; server-side snapshots. API keys, credentials, and raw PII stay strictly off the frontend.</p>
+                        <p>Privacy-safe operational telemetry, user access control, and server-side ACID snapshots.</p>
+                    </div>
+                    <div class="header-cta-group">
+                        <button type="button" id="refreshAdminPanelBtn" class="btn btn-secondary btn-sm">↻ Refresh Diagnostics</button>
                     </div>
                 </div>
 
@@ -750,18 +1029,18 @@
 
                 <div class="settings-grid">
                     <div class="table-card" style="padding:1.75rem;">
-                        <h3 style="font-size:1.15rem;font-weight:700;margin-bottom:0.75rem;">1. Server Security &amp; AI Status</h3>
-                        <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:1rem;">API keys, SMTP credentials, and trackers are locked strictly to server environment variables and never exposed or editable in the browser.</p>
+                        <h3 style="font-size:1.15rem;font-weight:700;margin-bottom:0.75rem;">1. Server Security, AI &amp; OCR Status</h3>
+                        <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:1rem;">API keys and environment secrets stay strictly on the server and are never exposed or editable in the browser.</p>
                         <div class="form-group">
-                            <label>AI Extraction Service</label>
-                            <div id="aiEngineStatusDisplay" style="padding:0.6rem 0.85rem;background:var(--bg-subtle);border-radius:var(--radius-sm);border:1px solid var(--border-color);font-size:0.88rem;">
+                            <label>Extraction &amp; OCR Engines</label>
+                            <div id="aiEngineStatusDisplay" class="diagnostics-panel-box">
                                 Loading status...
                             </div>
                         </div>
                         <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.6;">
-                            &bull; Zero client-side API keys or partial key previews<br>
-                            &bull; Zero third-party analytics tracking scripts<br>
-                            &bull; Server-side SMTP/config locked against web tampering
+                            &bull; Zero client-side API keys or credential previews<br>
+                            &bull; Zero third-party analytics trackers<br>
+                            &bull; Opaque HttpOnly sessions + HMAC CSRF enforcement
                         </div>
                     </div>
 
@@ -775,12 +1054,22 @@
                     </div>
 
                     <div class="table-card" style="padding:1.75rem;">
-                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">3. Delivery Telemetry (Redacted)</h3>
+                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">3. User &amp; Role Governance</h3>
+                        <div id="adminUsersList" style="max-height:220px;overflow-y:auto;">Loading users...</div>
+                    </div>
+
+                    <div class="table-card" style="padding:1.75rem;">
+                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">4. Recent Catalog Audit Trail</h3>
+                        <div id="adminActivityList" style="max-height:220px;overflow-y:auto;">Loading activity...</div>
+                    </div>
+
+                    <div class="table-card" style="padding:1.75rem;">
+                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">5. Delivery Telemetry (Redacted)</h3>
                         <div id="adminOutboxList" style="max-height:180px;overflow-y:auto;">Loading...</div>
                     </div>
 
                     <div class="table-card" style="padding:1.75rem;">
-                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">4. Support Queue (Anonymized)</h3>
+                        <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:0.75rem;">6. Support Queue (Anonymized)</h3>
                         <div id="adminInquiriesList" style="max-height:180px;overflow-y:auto;">Loading...</div>
                     </div>
                 </div>
@@ -791,9 +1080,6 @@
     </main>
 
     {% if whatsapp_number %}
-    <!-- ====================================================================
-         FLOATING WHATSAPP BUTTON
-         ==================================================================== -->
     <a href="https://wa.me/{{ whatsapp_number | replace('+', '') }}?text={{ whatsapp_message | urlencode }}" target="_blank" rel="noopener noreferrer" class="whatsapp-float-btn" title="Chat with Product Catalog Support on WhatsApp">
         <div class="whatsapp-pulse-dot"></div>
         <svg viewBox="0 0 24 24">
@@ -808,10 +1094,11 @@
     <footer class="app-footer">
         <div class="app-container">
             <div class="footer-inner">
-                <div><span class="footer-brand-note">Product Catalog</span> &bull; Multimodal AI Engine &bull; v2.3.0</div>
+                <div><span class="footer-brand-note">{{ branding.company_name if branding else 'Product Catalog' }}</span> &bull; Multimodal AI Engine &bull; v{{ app_version }}</div>
                 <div style="display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap;">
                     <span data-action="open-security" style="cursor:pointer;color:var(--success);font-weight:600;">🔒 SSL 256-Bit Secured</span>
                     <a href="/export/pdf" download>Catalog PDF</a>
+                    <a href="/export/xlsx" download>Excel Export</a>
                     <a href="/export/csv" download>CSV Export</a>
                 </div>
             </div>
@@ -877,7 +1164,7 @@
     </div>
 
     <div id="productViewModal" class="modal-overlay">
-        <div class="modal-dialog">
+        <div class="modal-dialog" style="max-width:740px;">
             <div class="modal-header">
                 <h3 id="productViewModalTitle">Product Details</h3>
                 <button type="button" class="modal-close-btn" data-close-modal="productViewModal">&times;</button>
@@ -892,33 +1179,87 @@
     </div>
 
     {% if current_user and current_user.role in ('admin', 'editor') %}
-    <div id="productEditModal" class="modal-overlay">
-        <div class="modal-dialog">
+    <div id="productEditModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="productEditModalTitle">
+        <div class="modal-dialog" style="max-width:780px;">
             <form id="productEditForm">
                 <div class="modal-header">
-                    <h3>Edit Product Record</h3>
+                    <h3 id="productEditModalTitle">Edit Product Record</h3>
                     <button type="button" class="modal-close-btn" data-close-modal="productEditModal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <input type="hidden" id="editProductId">
+                    <input type="hidden" id="editImagePath">
+                    <input type="hidden" id="editImageHash">
+                    <input type="hidden" id="editQualityScore">
+
+                    <div class="edit-media-preview-row">
+                        <div class="edit-media-thumb-box">
+                            <img id="editImagePreview" src="" alt="Product Media">
+                        </div>
+                        <div class="edit-media-controls">
+                            <div class="edit-media-meta" id="editMediaMetaLabel">No image attached</div>
+                            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem;">
+                                <input type="file" id="editImageFileInput" class="file-hidden-input" accept="image/png, image/jpeg, image/jpg, image/webp">
+                                <button type="button" id="editUploadImageBtn" class="btn btn-secondary btn-sm">📷 Upload / Replace Image</button>
+                                <button type="button" id="editClearImageBtn" class="btn btn-secondary btn-sm">Clear Image</button>
+                                <button type="button" id="editCheckDuplicatesBtn" class="btn btn-secondary btn-sm">🔍 Check Duplicates</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="editDuplicateAlert" class="duplicate-alert-box" style="display:none;margin-bottom:0.9rem;"></div>
+                    <div id="editDiagnosticsPanel" class="diagnostics-panel-box" style="display:none;margin-bottom:0.9rem;"></div>
+
                     <div class="form-group"><label for="editProductName">Product Name *</label><input type="text" id="editProductName" class="form-control" required></div>
                     <div class="form-grid-2">
                         <div class="form-group"><label for="editBrand">Brand</label><input type="text" id="editBrand" class="form-control"></div>
-                        <div class="form-group"><label for="editModel">Model</label><input type="text" id="editModel" class="form-control"></div>
+                        <div class="form-group"><label for="editModel">Model / SKU</label><input type="text" id="editModel" class="form-control"></div>
                     </div>
                     <div class="form-grid-2">
                         <div class="form-group"><label for="editCategory">Category</label><input type="text" id="editCategory" class="form-control"></div>
                         <div class="form-group"><label for="editPrice">Price</label><input type="text" id="editPrice" class="form-control"></div>
                     </div>
-                    <div class="form-group"><label for="editDimensions">Dimensions</label><input type="text" id="editDimensions" class="form-control"></div>
+                    <div class="form-grid-2">
+                        <div class="form-group"><label for="editDimensions">Dimensions</label><input type="text" id="editDimensions" class="form-control"></div>
+                        <div class="form-group">
+                            <label for="editStatus">Status</label>
+                            <select id="editStatus" class="form-control">
+                                <option value="active">Active (Published)</option>
+                                <option value="draft">Draft</option>
+                                <option value="archived">Archived</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="verify-checkbox-row" style="margin-bottom:1rem;">
+                        <input type="checkbox" id="editIsVerified">
+                        <span><b>Manually Verified Record</b> — mark specifications &amp; pricing as reviewed</span>
+                    </label>
                     <div class="form-group"><label for="editShortDesc">Short Summary</label><input type="text" id="editShortDesc" class="form-control"></div>
                     <div class="form-group"><label for="editDesc">Full Description</label><textarea id="editDesc" class="form-control"></textarea></div>
-                    <div class="form-group"><label for="editFeatures">Features (one per line)</label><textarea id="editFeatures" class="form-control" style="min-height:80px;"></textarea></div>
+                    <div class="form-grid-2">
+                        <div class="form-group"><label for="editFeatures">Features (one per line)</label><textarea id="editFeatures" class="form-control" style="min-height:86px;"></textarea></div>
+                        <div class="form-group"><label for="editSellingPoints">Selling Points (one per line)</label><textarea id="editSellingPoints" class="form-control" style="min-height:86px;"></textarea></div>
+                    </div>
+                    <div class="form-group">
+                        <div class="fieldset-row-head" style="margin-bottom:0.4rem;">
+                            <label style="margin:0;">Technical Specifications</label>
+                            <button type="button" id="editAddSpecRowBtn" class="btn btn-secondary btn-sm">+ Add Spec</button>
+                        </div>
+                        <div id="editDynamicSpecsContainer"></div>
+                    </div>
                     <div class="form-group"><label for="editTags">Tags (comma-separated)</label><input type="text" id="editTags" class="form-control"></div>
+                    <div class="form-grid-2">
+                        <div class="form-group"><label for="editSeoTitle">SEO Title</label><input type="text" id="editSeoTitle" class="form-control"></div>
+                        <div class="form-group"><label for="editSeoDesc">SEO Description</label><input type="text" id="editSeoDesc" class="form-control"></div>
+                    </div>
+                    <div class="edit-history-panel" id="editHistoryPanelWrapper">
+                        <div style="font-weight:700;font-size:0.85rem;margin-bottom:0.4rem;">Product Audit History</div>
+                        <div id="editProductHistoryList" class="history-timeline-list">Loading history...</div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-close-modal="productEditModal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <button type="submit" id="editModalSubmitBtn" class="btn btn-primary">Save Changes</button>
                 </div>
             </form>
         </div>
@@ -932,11 +1273,36 @@
             </div>
             <div class="modal-body">
                 <p>Are you sure you want to delete <b id="deleteProductName">this product</b>?</p>
-                <p style="font-size:0.85rem;color:#64748b;margin-top:0.5rem;">This permanently deletes the SKU from the catalog database.</p>
+                <p style="font-size:0.85rem;color:#64748b;margin-top:0.5rem;">This permanently removes the SKU from the active catalog database. Use Archive in Edit if you wish to retain it.</p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-close-modal="productDeleteModal">Cancel</button>
                 <button type="button" id="confirmExecuteDeleteBtn" class="btn btn-danger btn-sm">Delete Product</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="taxonomyModal" class="modal-overlay">
+        <div class="modal-dialog" style="max-width:680px;">
+            <div class="modal-header">
+                <h3>Manage Categories &amp; Brands</h3>
+                <button type="button" class="modal-close-btn" data-close-modal="taxonomyModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="muted-subtitle" style="margin-bottom:1rem;">Consolidate or rename categories and brands across all catalog SKUs cleanly.</p>
+                <div class="form-grid-2">
+                    <div>
+                        <h4 style="margin-bottom:0.5rem;">Categories</h4>
+                        <div id="taxonomyCategoriesList" class="taxonomy-list-box"></div>
+                    </div>
+                    <div>
+                        <h4 style="margin-bottom:0.5rem;">Brands</h4>
+                        <div id="taxonomyBrandsList" class="taxonomy-list-box"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-close-modal="taxonomyModal">Done</button>
             </div>
         </div>
     </div>
@@ -973,6 +1339,43 @@
                 <button type="button" id="printReceiptBtn" class="btn btn-secondary btn-sm">Print Receipt</button>
                 <button type="button" class="btn btn-primary btn-sm" data-close-modal="orderConfirmationModal">Done</button>
             </div>
+        </div>
+    </div>
+
+    <div id="appConfirmModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="appConfirmModalTitle">
+        <div class="modal-dialog" style="max-width:440px;">
+            <div class="modal-header">
+                <h3 id="appConfirmModalTitle">Confirm Action</h3>
+                <button type="button" class="modal-close-btn" data-close-modal="appConfirmModal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="appConfirmModalMessage" style="font-size:0.94rem;color:var(--text-secondary);"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="appConfirmCancelBtn" class="btn btn-secondary btn-sm">Cancel</button>
+                <button type="button" id="appConfirmOkBtn" class="btn btn-primary btn-sm">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="appPromptModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="appPromptModalTitle">
+        <div class="modal-dialog" style="max-width:440px;">
+            <form id="appPromptModalForm">
+                <div class="modal-header">
+                    <h3 id="appPromptModalTitle">Update Value</h3>
+                    <button type="button" class="modal-close-btn" data-close-modal="appPromptModal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label id="appPromptModalLabel" for="appPromptModalInput">Value</label>
+                        <input type="text" id="appPromptModalInput" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="appPromptCancelBtn" class="btn btn-secondary btn-sm">Cancel</button>
+                    <button type="submit" id="appPromptOkBtn" class="btn btn-primary btn-sm">Apply</button>
+                </div>
+            </form>
         </div>
     </div>
 

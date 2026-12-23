@@ -3,6 +3,7 @@ Product Catalog - Cache & Stateless Session Layer ("Cache: Hot reads, sessions")
 Provides a thread-safe L1 memory cache backed by SQLite persistence so hot catalog
 queries, rate-limiting counters, and opaque server-side sessions remain fast and stateless.
 """
+import copy
 import json
 import time
 import hmac
@@ -18,6 +19,8 @@ logger = logging.getLogger("product_catalog.cache")
 
 _LOCK = threading.RLock()
 _MEMORY_CACHE = {}  # key -> (expires_at_epoch, value)
+MAX_MEMORY_CACHE_ITEMS = 512
+_LAST_PRUNE_AT = 0.0
 
 
 def _get_conn():
@@ -75,6 +78,28 @@ def init_cache_tables():
 # HOT-READ CACHE (Catalog Lists, Stats)
 # ==============================================================================
 
+def _maybe_prune_expired(now: float):
+    global _LAST_PRUNE_AT
+    for k in list(_MEMORY_CACHE.keys()):
+        if _MEMORY_CACHE[k][0] <= now:
+            del _MEMORY_CACHE[k]
+    if len(_MEMORY_CACHE) > MAX_MEMORY_CACHE_ITEMS:
+        overflow = len(_MEMORY_CACHE) - MAX_MEMORY_CACHE_ITEMS
+        oldest_keys = sorted(_MEMORY_CACHE.keys(), key=lambda k: _MEMORY_CACHE[k][0])[:overflow]
+        for k in oldest_keys:
+            del _MEMORY_CACHE[k]
+    if now - _LAST_PRUNE_AT >= 120.0:
+        _LAST_PRUNE_AT = now
+        try:
+            conn = _get_conn()
+            conn.execute("DELETE FROM app_cache WHERE expires_at < ?", (now,))
+            conn.execute("DELETE FROM rate_limits WHERE window_start < ?", (now - 3600.0,))
+            conn.commit()
+            conn.close()
+        except Exception as exc:
+            logger.debug(f"Cache prune skipped: {exc}")
+
+
 def cache_get(key: str):
     """Returns cached object from L1 memory or L2 SQLite cache, or None if expired."""
     now = time.time()
@@ -83,7 +108,7 @@ def cache_get(key: str):
         if item:
             exp, val = item
             if exp > now:
-                return val
+                return copy.deepcopy(val) if isinstance(val, (dict, list)) else val
             del _MEMORY_CACHE[key]
 
         try:
@@ -96,7 +121,7 @@ def cache_get(key: str):
             if row and row["expires_at"] > now:
                 val = json.loads(row["cache_value"])
                 _MEMORY_CACHE[key] = (row["expires_at"], val)
-                return val
+                return copy.deepcopy(val) if isinstance(val, (dict, list)) else val
         except Exception as exc:
             logger.debug(f"Cache read skipped for {key}: {exc}")
     return None
@@ -105,9 +130,12 @@ def cache_get(key: str):
 def cache_set(key: str, value, ttl_seconds: int = None):
     """Stores JSON-serializable object into L1 + L2 cache with explicit TTL."""
     ttl = ttl_seconds if ttl_seconds is not None else Config.CATALOG_CACHE_TTL_SECONDS
-    expires_at = time.time() + max(1, int(ttl))
+    now = time.time()
+    expires_at = now + max(1, int(ttl))
     with _LOCK:
-        _MEMORY_CACHE[key] = (expires_at, value)
+        stored_val = copy.deepcopy(value) if isinstance(value, (dict, list)) else value
+        _MEMORY_CACHE[key] = (expires_at, stored_val)
+        _maybe_prune_expired(now)
         try:
             serialized = json.dumps(value, ensure_ascii=False)
             conn = _get_conn()

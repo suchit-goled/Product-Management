@@ -35,11 +35,16 @@ def init_queue_tables():
             status TEXT NOT NULL DEFAULT 'pending',
             attempts INTEGER NOT NULL DEFAULT 0,
             max_attempts INTEGER NOT NULL DEFAULT 3,
+            result_json TEXT,
             last_error TEXT,
             created_at TEXT NOT NULL,
             processed_at TEXT
         )
         """)
+        cur.execute("PRAGMA table_info(job_queue);")
+        existing_jq_cols = {r["name"] for r in cur.fetchall()}
+        if "result_json" not in existing_jq_cols:
+            cur.execute("ALTER TABLE job_queue ADD COLUMN result_json TEXT;")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_queue_status ON job_queue(status, id);")
 
         cur.execute("""
@@ -107,16 +112,39 @@ def claim_next_pending_job():
         return None
 
 
-def mark_job_completed(job_id: int):
+def mark_job_completed(job_id: int, result: dict = None):
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    res_str = json.dumps(result, ensure_ascii=False) if result is not None else None
     with _QLOCK:
         conn = _get_conn()
         conn.execute(
-            "UPDATE job_queue SET status = 'completed', processed_at = ?, last_error = NULL WHERE id = ?",
-            (now_str, job_id)
+            "UPDATE job_queue SET status = 'completed', result_json = ?, processed_at = ?, last_error = NULL WHERE id = ?",
+            (res_str, now_str, job_id)
         )
         conn.commit()
         conn.close()
+
+
+def get_job_status(job_id: int):
+    with _QLOCK:
+        conn = _get_conn()
+        row = conn.execute(
+            "SELECT id, job_type, status, attempts, max_attempts, result_json, last_error, created_at, processed_at FROM job_queue WHERE id = ?",
+            (int(job_id),)
+        ).fetchone()
+        conn.close()
+    if not row:
+        return None
+    out = dict(row)
+    raw_res = out.pop("result_json", None)
+    if raw_res:
+        try:
+            out["result"] = json.loads(raw_res)
+        except Exception:
+            out["result"] = None
+    else:
+        out["result"] = None
+    return out
 
 
 def mark_job_failed(job_id: int, error_msg: str):

@@ -3,6 +3,7 @@ Product Catalog - Background Worker Service ("Workers: Background jobs")
 Consumes asynchronous jobs from Message Queue: dispatches SMTP/sandbox emails,
 runs scheduled database snapshots, and performs housekeeping tasks off the HTTP thread.
 """
+import atexit
 import smtplib
 import logging
 import threading
@@ -45,7 +46,6 @@ def _send_email(recipient: str, subject: str, body_text: str, job_id: int = None
             logger.error(f"[WORKER] SMTP send error for job #{job_id}: {exc}")
             raise
 
-    # Local dev / no SMTP password configured: safely record server-side delivery without logging PII
     logger.info(f"[WORKER SANDBOX EMAIL] job_id={job_id} | Subject={subject}")
     queue_service.record_outbox_email(recipient, subject, preview, "worker_sandbox", "delivered_sandbox", job_id)
     return True
@@ -66,7 +66,6 @@ def _execute_job(job: dict):
             f"This code expires in 15 minutes.\n\n"
             f"If you did not register on Product Catalog, ignore this message.\n"
         )
-        # Never store the raw OTP code or full email body in unmasked preview logs
         safe_preview = f"Verification email dispatched for job #{job_id} (valid 15 min)."
         logger.info(f"[EMAIL WORKER] Dispatched verification job #{job_id}")
         _send_email(recipient, "Verify Your Product Catalog Email", body, job_id=job_id, mask_body_in_outbox=safe_preview)
@@ -100,7 +99,7 @@ def _execute_job(job: dict):
             f"Inquiry Received [{ref_code}] - Product Catalog",
             body,
             job_id=job_id,
-            mask_body_in_outbox=f"Inquiry acknowledgment {ref_code} sent to {recipient}."
+            mask_body_in_outbox=f"Inquiry acknowledgment {ref_code} sent to {recipient}.",
         )
 
     elif job_type == "backup.scheduled":
@@ -108,9 +107,40 @@ def _execute_job(job: dict):
         res = backup_service.create_backup(label=label)
         if not res.get("success"):
             raise RuntimeError(res.get("message", "Scheduled backup failed"))
+        return {"filename": res.get("filename"), "product_count": res.get("product_count")}
+
+    elif job_type == "catalog.analyze_image":
+        from services import ocr_service, gemini_service, groq_service
+        import database
+
+        image_path = payload.get("image_path", "")
+        relative_url = payload.get("relative_url", "")
+        img_hash = payload.get("image_hash", "")
+        model = payload.get("model") or Config.GEMINI_DEFAULT_MODEL
+        actor = payload.get("actor", "worker")
+        auto_save = bool(payload.get("auto_save", True))
+
+        ocr_result = ocr_service.run_ocr_pipeline(image_path)
+        if model in groq_service.GROQ_VISION_MODELS and groq_service.is_groq_configured():
+            extracted = groq_service.analyze_product_image_groq(image_path, model_name=model, ocr_result=ocr_result)
+        else:
+            extracted = gemini_service.analyze_product_image(image_path, model_name=model, ocr_result=ocr_result)
+            if extracted.get("extraction_source") == "offline_fallback" and groq_service.is_groq_configured():
+                extracted = groq_service.analyze_product_image_groq(
+                    image_path, model_name=Config.GROQ_VISION_MODEL, ocr_result=ocr_result
+                )
+        extracted["image_path"] = relative_url
+        extracted["image_hash"] = img_hash
+
+        if auto_save:
+            extracted["status"] = "draft" if extracted.get("needs_verification", True) else "active"
+            pid = database.insert_product(extracted, actor=actor)
+            return {"product_id": pid, "product_name": extracted.get("product_name"), "status": extracted["status"]}
+        return {"draft": extracted}
 
     else:
         logger.warning(f"[WORKER] Unknown job type skipped: {job_type}")
+    return None
 
 
 def process_pending_once(max_jobs: int = 20) -> int:
@@ -121,8 +151,8 @@ def process_pending_once(max_jobs: int = 20) -> int:
         if not job:
             break
         try:
-            _execute_job(job)
-            queue_service.mark_job_completed(job["id"])
+            job_result = _execute_job(job)
+            queue_service.mark_job_completed(job["id"], result=job_result)
             processed += 1
         except Exception as exc:
             logger.error(f"[WORKER] Job #{job['id']} failed: {exc}")
@@ -136,7 +166,6 @@ def _worker_loop():
     while not _STOP_EVENT.is_set():
         try:
             process_pending_once(max_jobs=10)
-            # Trigger automatic daily safety backup every 24h while server runs
             now = time.time()
             if now - last_backup_ts > 86400:
                 backups = backup_service.list_backups()
@@ -148,6 +177,10 @@ def _worker_loop():
         _STOP_EVENT.wait(2.0)
 
 
+def stop_background_worker():
+    _STOP_EVENT.set()
+
+
 def start_background_worker():
     """Starts singleton background worker daemon if not already running."""
     global _WORKER_THREAD
@@ -156,3 +189,4 @@ def start_background_worker():
     _STOP_EVENT.clear()
     _WORKER_THREAD = threading.Thread(target=_worker_loop, name="CatalogJobWorker", daemon=True)
     _WORKER_THREAD.start()
+    atexit.register(stop_background_worker)

@@ -36,3 +36,5 @@ backups/*.db
 .catalog_secret
 *.db-wal
 *.db-shm
+logs/
+
